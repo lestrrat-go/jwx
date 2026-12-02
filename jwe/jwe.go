@@ -117,6 +117,27 @@ type recipientBuilder struct {
 	pbes2Count int
 }
 
+// recipientHeaders returns the headers of r, filled with the values given to
+// WithPerRecipientHeaders. b.headers belongs to the option, which later or
+// concurrent Encrypt calls may use again, so it must only be read: it must not
+// be written to, attached to r, or returned to headerPool.
+func (b *recipientBuilder) recipientHeaders(r Recipient) (Headers, error) {
+	hdr := r.Headers()
+	if b.headers == nil {
+		return hdr, nil
+	}
+	if src, ok := b.headers.(*stdHeaders); ok {
+		if dst, ok := hdr.(*stdHeaders); ok {
+			src.copyNoLock(dst)
+			return hdr, nil
+		}
+	}
+	if err := b.headers.Copy(hdr); err != nil {
+		return nil, fmt.Errorf(`failed to copy per-recipient headers: %w`, err)
+	}
+	return hdr, nil
+}
+
 func (b *recipientBuilder) Build(r Recipient, cek []byte, calg jwa.ContentEncryptionAlgorithm) ([]byte, error) {
 	if isKeyAlgorithmDisabled(b.alg) {
 		return nil, fmt.Errorf(`jwe.Encrypt: key encryption algorithm %q is disabled by jwe.WithDisabledKeyAlgorithms`, b.alg)
@@ -134,12 +155,10 @@ func (b *recipientBuilder) Build(r Recipient, cek []byte, calg jwa.ContentEncryp
 			}
 		}
 
-		hdr := b.headers
-		if hdr == nil {
-			hdr = r.Headers()
+		hdr, err := b.recipientHeaders(r)
+		if err != nil {
+			return nil, err
 		}
-
-		_ = r.SetHeaders(hdr)
 
 		if err := hdr.Set(AlgorithmKey, b.alg); err != nil {
 			return nil, fmt.Errorf(`failed to set header: %w`, err)
@@ -176,11 +195,9 @@ func (b *recipientBuilder) Build(r Recipient, cek []byte, calg jwa.ContentEncryp
 	// Extract ECDH-ES specific parameters if needed.
 	var apu, apv []byte
 
-	hdr := b.headers
-	if hdr == nil {
-		hdr = r.Headers()
-	} else {
-		_ = r.SetHeaders(hdr)
+	hdr, err := b.recipientHeaders(r)
+	if err != nil {
+		return nil, err
 	}
 
 	if val, ok := hdr.AgreementPartyUInfo(); ok {
@@ -963,8 +980,8 @@ func freeRecipient(r Recipient) Recipient {
 	// Return the recipient's headers to headerPool and install a fresh
 	// instance so the next recipientPool.Get() never hands out a
 	// pointer the caller may still hold a reference to. This is safe
-	// because WithPerRecipientHeaders clones the caller-supplied
-	// Headers, so anything we receive here is already library-owned.
+	// because recipientBuilder copies the values of per-recipient headers
+	// and never attaches the option's Headers to a recipient.
 	if h := r.Headers(); h != nil {
 		headerPool.Put(h)
 		_ = r.SetHeaders(headerPool.Get())

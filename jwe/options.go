@@ -115,7 +115,9 @@ func (*withKeySuboption) withKeySuboption() {}
 //
 // The supplied Headers is cloned before being stored in the option, so the
 // caller retains exclusive ownership of the original instance and the
-// library never mutates or pools it.
+// library never mutates or pools it. Each jwe.Encrypt call copies the values
+// out of the option, so one option may be used again, including from
+// multiple goroutines.
 func WithPerRecipientHeaders(hdr Headers) WithKeySuboption {
 	if hdr != nil {
 		if cloned, err := hdr.Clone(); err == nil {
