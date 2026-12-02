@@ -5,6 +5,20 @@ v4 has many incompatibilities with v3. To see the full list of differences betwe
 v3 and v4, please read the [Changes-v4.md file](./Changes-v4.md). Coding Agents should read [MIGRATION-v4.md](./MIGRATION-v4.md)
 
 v4.7.1 UNRELEASED
+  * [jwe][jwt] A `jwe.WithKey` option that carries
+    `jwe.WithPerRecipientHeaders` can now be used for any number of
+    `jwe.Encrypt` calls, including concurrent ones, and every call applies the
+    given headers, such as `kid`. The same holds for a `jwt.Serializer` set up
+    with such an option. In a message with several recipients, each recipient
+    now has its own header values, such as the `iv` and `tag` of AES-GCM key
+    wrapping.
+
+  * [jwt] A `jwt.Serializer` with a signing step can now be shared between
+    goroutines. `jwt.Serializer` and `jwt.Sign` now add `typ`, and `cty` for
+    nested tokens, to a copy of the headers given to `jws.WithProtectedHeaders`,
+    so the caller's `jws.Headers` stay unchanged and nothing carries over into
+    later tokens.
+
   * [jwt] `jwt.ParseInsecure` now returns an error when given
     `jwt.WithVerifyOption`, whatever it wraps. `jwt.ParseInsecure` does not
     verify signatures, so the wrapped option, including a key passed as

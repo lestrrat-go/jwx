@@ -2558,3 +2558,96 @@ func TestParseInsecureUnwrapsNestedJWS(t *testing.T) {
 	require.True(t, ok, `inner issuer claim should be present after unwrap`)
 	require.Equal(t, "nested-test", iss)
 }
+
+// TestSerializerDoesNotModifySignOptions checks that signing a token writes
+// "typ" and "cty" to headers owned by that one call. Neither the caller's
+// Headers nor the options held by a Serializer may change.
+func TestSerializerDoesNotModifySignOptions(t *testing.T) {
+	key := []byte(`0123456789abcdef0123456789abcdef`)
+
+	newHeaders := func(t *testing.T) jws.Headers {
+		t.Helper()
+		hdrs := jws.NewHeaders()
+		require.NoError(t, hdrs.Set(`x-custom`, `value`))
+		return hdrs
+	}
+
+	protectedHeaders := func(t *testing.T, signed []byte) jws.Headers {
+		t.Helper()
+		msg, err := jws.Parse(signed)
+		require.NoError(t, err)
+		require.Len(t, msg.Signatures(), 1)
+		return msg.Signatures()[0].ProtectedHeaders()
+	}
+
+	t.Run("caller headers stay unchanged", func(t *testing.T) {
+		hdrs := newHeaders(t)
+		option := jwt.WithKey(jwa.HS256(), key, jws.WithProtectedHeaders(hdrs))
+
+		signed, err := jwt.Sign(jwt.New(), option)
+		require.NoError(t, err)
+		typ, _ := protectedHeaders(t, signed).Type()
+		require.Equal(t, `JWT`, typ)
+		require.Equal(t, []string{`x-custom`}, hdrs.Keys())
+
+		signed, err = jwt.NewSerializer().Sign(option).Serialize(jwt.New())
+		require.NoError(t, err)
+		typ, _ = protectedHeaders(t, signed).Type()
+		require.Equal(t, `JWT`, typ)
+		require.Equal(t, []string{`x-custom`}, hdrs.Keys())
+	})
+
+	t.Run("cty does not carry over to later tokens", func(t *testing.T) {
+		option := jwt.WithKey(jwa.HS256(), key, jws.WithProtectedHeaders(newHeaders(t)))
+
+		nested, err := jwt.NewSerializer().
+			Sign(jwt.WithKey(jwa.HS256(), key)).
+			Sign(option).
+			Serialize(jwt.New())
+		require.NoError(t, err)
+		cty, _ := protectedHeaders(t, nested).ContentType()
+		require.Equal(t, `JWT`, cty)
+
+		signed, err := jwt.NewSerializer().Sign(option).Serialize(jwt.New())
+		require.NoError(t, err)
+		_, ok := protectedHeaders(t, signed).ContentType()
+		require.False(t, ok, `a token with one signing step must not have "cty"`)
+	})
+
+	// The race detector reports a write to shared options in these cases.
+	testcases := []struct {
+		name   string
+		option jwt.SignOption
+	}{
+		{name: "key", option: jwt.WithKey(jwa.HS256(), key)},
+		{name: "key with protected headers", option: jwt.WithKey(jwa.HS256(), key, jws.WithProtectedHeaders(newHeaders(t)))},
+		{name: "insecure no signature", option: jwt.WithInsecureNoSignature()},
+	}
+	for _, tc := range testcases {
+		t.Run("concurrent use with "+tc.name, func(t *testing.T) {
+			const workers = 8
+			const iterations = 50
+			serializer := jwt.NewSerializer().Sign(tc.option)
+
+			type result struct {
+				signed []byte
+				err    error
+			}
+			results := make(chan result, workers*iterations)
+			for range workers {
+				go func() {
+					for range iterations {
+						signed, err := serializer.Serialize(jwt.New())
+						results <- result{signed: signed, err: err}
+					}
+				}()
+			}
+			for range workers * iterations {
+				res := <-results
+				require.NoError(t, res.err)
+				typ, _ := protectedHeaders(t, res.signed).Type()
+				require.Equal(t, `JWT`, typ)
+			}
+		})
+	}
+}
