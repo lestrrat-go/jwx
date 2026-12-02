@@ -25,6 +25,11 @@ v4.7.1 UNRELEASED
     `jws.WithKey`, would have no effect. Callers that share options with
     `jwt.Parse` need to leave this one out.
 
+  * [jwt] When `jwt.Parse` and its siblings are given
+    `jwt.WithVerifyOption(jws.WithJSON())`, they now build the token from the
+    verified payload of a JWS in JSON serialization. Other members of the JSON
+    object are ignored, and claim validation applies to the signed claims.
+
 v4.7.0 27 November 2026
   * [jwk][jws] Added `jwk.WithRejectSmallOrderEd25519Keys`, a global option for
     `jwk.Settings`. When set to true, `jwk.ParseKey`, `jwk.Import`, and
