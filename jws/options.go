@@ -1,6 +1,8 @@
 package jws
 
 import (
+	"fmt"
+
 	"github.com/lestrrat-go/jwx/v4/jwa"
 	"github.com/lestrrat-go/jwx/v4/jwk"
 	"github.com/lestrrat-go/option/v3"
@@ -104,6 +106,24 @@ func (w *withKey) SetProtectedDefault(v Headers) Headers {
 		w.cachedHdrErr = nil
 	}
 	return w.protected
+}
+
+// CloneProtected returns a copy of the option, together with the protected
+// headers owned by that copy. They hold the values given to
+// WithProtectedHeaders, or nothing if that suboption was not used. The caller
+// may modify them. Neither the receiver nor the caller-supplied Headers
+// changes, so an option shared between goroutines stays safe to use.
+func (w *withKey) CloneProtected() (SignOption, Headers, error) {
+	protected, err := cloneOrNewHeaders(w.protected)
+	if err != nil {
+		return nil, nil, fmt.Errorf(`failed to clone protected headers: %w`, err)
+	}
+	cloned := *w
+	cloned.protected = protected
+	// The precomputed header JSON does not include changes made to protected.
+	cloned.cachedHdrJSON = nil
+	cloned.cachedHdrErr = nil
+	return &signVerifyOption{option.New(identKey{}, &cloned)}, protected, nil
 }
 
 // WithKey is used to pass a static algorithm/key pair to either `jws.Sign()` or `jws.Verify()`.
@@ -336,6 +356,17 @@ func (w *withInsecureNoSignature) SetProtectedDefault(v Headers) Headers {
 		w.protected = v
 	}
 	return w.protected
+}
+
+// CloneProtected returns a copy of the option that owns a copy of the
+// protected headers. See (*withKey).CloneProtected for the full semantics.
+func (w *withInsecureNoSignature) CloneProtected() (SignOption, Headers, error) {
+	protected, err := cloneOrNewHeaders(w.protected)
+	if err != nil {
+		return nil, nil, fmt.Errorf(`failed to clone protected headers: %w`, err)
+	}
+	cloned := &withInsecureNoSignature{protected: protected}
+	return &signOption{option.New(identInsecureNoSignature{}, cloned)}, protected, nil
 }
 
 // WithInsecureNoSignature creates an option that allows the user to use the
