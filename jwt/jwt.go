@@ -438,12 +438,22 @@ OUTER:
 				}
 			}
 
-			if i == 0 {
+			if i == 0 && !ctx.skipVerification {
 				// We were NOT enveloped in other formats
-				if !ctx.skipVerification {
-					if _, _, err := verifyJWS(ctx, payload); err != nil {
-						return nil, err
-					}
+				v, state, err := verifyJWS(ctx, payload)
+				if err != nil {
+					return nil, err
+				}
+				// Input that verifies is a JWS, whatever GuessFormat called
+				// it (a JSON serialization may look like a JWT). Only the
+				// verified payload may become the token.
+				payload = v
+				if !ctx.pedantic {
+					continue
+				}
+				if state == _JwsVerifyExpectNested {
+					expectNested = true
+					continue OUTER
 				}
 			}
 
@@ -457,13 +467,15 @@ OUTER:
 				return nil, fmt.Errorf(`unknown JWT format (pedantic)`)
 			}
 
-			if i == 0 {
-				// We were NOT enveloped in other formats
-				if !ctx.skipVerification {
-					if _, _, err := verifyJWS(ctx, payload); err != nil {
-						return nil, err
-					}
+			if i == 0 && !ctx.skipVerification {
+				// We were NOT enveloped in other formats. As above, only
+				// the verified payload may become the token.
+				v, _, err := verifyJWS(ctx, payload)
+				if err != nil {
+					return nil, err
 				}
+				payload = v
+				continue
 			}
 			break OUTER
 		case jwx.JWS:
