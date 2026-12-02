@@ -2,6 +2,7 @@ package jwt
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/lestrrat-go/jwx/v3/internal/json"
 	"github.com/lestrrat-go/jwx/v3/jwe"
@@ -138,12 +139,21 @@ func (s *jwsSerializer) Serialize(ctx SerializeCtx, v any) (any, error) {
 		return nil, fmt.Errorf(`expected []byte as input`)
 	}
 
-	for _, option := range s.options {
-		var pc interface{ Protected(jws.Headers) jws.Headers }
+	// s.options and the Headers inside them are shared with other calls and
+	// with the caller. Header values added here go into per-call copies.
+	options := slices.Clone(s.options)
+	for i, option := range options {
+		var pc interface {
+			CloneProtected() (jws.SignOption, jws.Headers, error)
+		}
 		if err := option.Value(&pc); err != nil {
 			continue
 		}
-		hdrs := pc.Protected(jws.NewHeaders())
+		cloned, hdrs, err := pc.CloneProtected()
+		if err != nil {
+			return nil, fmt.Errorf(`failed to copy sign option: %w`, err)
+		}
+		options[i] = cloned
 		if err := setTypeOrCty(ctx, hdrs); err != nil {
 			return nil, err // this is already wrapped
 		}
@@ -157,7 +167,7 @@ func (s *jwsSerializer) Serialize(ctx SerializeCtx, v any) (any, error) {
 			}
 		}
 	}
-	return jws.Sign(payload, s.options...)
+	return jws.Sign(payload, options...)
 }
 
 func (s *Serializer) Sign(options ...SignOption) *Serializer {

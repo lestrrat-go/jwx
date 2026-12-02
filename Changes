@@ -13,6 +13,12 @@ v3.5.1 UNRELEASED
     now has its own header values, such as the `iv` and `tag` of AES-GCM key
     wrapping.
 
+  * [jwt] A `jwt.Serializer` with a signing step can now be shared between
+    goroutines. `jwt.Serializer` and `jwt.Sign` now add `typ`, and `cty` for
+    nested tokens, to a copy of the headers given to `jws.WithProtectedHeaders`,
+    so the caller's `jws.Headers` stay unchanged and nothing carries over into
+    later tokens.
+
 v3.5.0 27 Nov 2026
   * [jwk][jws] Added `jwk.WithRejectSmallOrderEd25519Keys`, a global option for
     `jwk.Configure`. When set to true, `jwk.Parse`, `jwk.Import`, and
