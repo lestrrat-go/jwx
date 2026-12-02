@@ -187,6 +187,9 @@ func Parse(s []byte, options ...ParseOption) (Token, error) {
 // `jwt.WithKeyProvider()`, and `jwt.WithVerifyAuto()` are rejected so
 // that typos like `jwt.ParseInsecure(data, jwt.WithKey(...))` cannot
 // silently skip verification. Use `jwt.Parse` when a key is available.
+//
+// `jwt.WithVerifyOption()` is rejected whatever it wraps, because
+// `jws.Verify()` is never called and the wrapped option would have no effect.
 func ParseInsecure(s []byte, options ...ParseOption) (Token, error) {
 	for _, opt := range options {
 		switch opt.Ident() {
@@ -194,6 +197,8 @@ func ParseInsecure(s []byte, options ...ParseOption) (Token, error) {
 			return nil, parseErrorf(`jwt.ParseInsecure`, `jwt.WithVerify() and jwt.WithValidate() may not be specified`)
 		case identKey{}, identKeySet{}, identKeyProvider{}, identVerifyAuto{}:
 			return nil, parseErrorf(`jwt.ParseInsecure`, `key-bearing options (jwt.WithKey, jwt.WithKeySet, jwt.WithKeyProvider, jwt.WithVerifyAuto) may not be specified; use jwt.Parse to verify with a key`)
+		case identVerifyOption{}:
+			return nil, parseErrorf(`jwt.ParseInsecure`, `jwt.WithVerifyOption() may not be specified; signatures are not verified, so it would have no effect`)
 		}
 	}
 
