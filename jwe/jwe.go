@@ -169,9 +169,14 @@ func (b *recipientBuilder) Build(r Recipient, cek []byte, calg jwa.ContentEncryp
 	// Extract ECDH-ES specific parameters if needed.
 	var apu, apv []byte
 
-	hdr := b.headers
-	if hdr == nil {
-		hdr = r.Headers()
+	// b.headers belongs to the WithKey option, which later or concurrent
+	// Encrypt calls may use again. Copy its values into the headers of r, and
+	// never write to it, attach it to r, or return it to headerPool.
+	hdr := r.Headers()
+	if b.headers != nil {
+		if err := b.headers.Copy(hdr); err != nil {
+			return nil, fmt.Errorf(`failed to copy per-recipient headers: %w`, err)
+		}
 	}
 
 	if val, ok := hdr.AgreementPartyUInfo(); ok {
@@ -184,8 +189,6 @@ func (b *recipientBuilder) Build(r Recipient, cek []byte, calg jwa.ContentEncryp
 
 	// Create the encrypter using the new jwebb pattern
 	enc := newEncrypter(b.alg, calg, b.key, rawKey, apu, apv, b.pbes2Count)
-
-	_ = r.SetHeaders(hdr)
 
 	// Populate headers with stuff that we automatically set
 	if err := hdr.Set(AlgorithmKey, b.alg); err != nil {
@@ -1065,8 +1068,8 @@ func freeRecipient(r Recipient) Recipient {
 	// Return the recipient's headers to headerPool and install a fresh
 	// instance so the next recipientPool.Get() never hands out a
 	// pointer the caller may still hold a reference to. This is safe
-	// because WithPerRecipientHeaders clones the caller-supplied
-	// Headers, so anything we receive here is already library-owned.
+	// because recipientBuilder copies the values of per-recipient headers
+	// and never attaches the option's Headers to a recipient.
 	if h := r.Headers(); h != nil {
 		headerPool.Put(h)
 		_ = r.SetHeaders(headerPool.Get())
