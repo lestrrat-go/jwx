@@ -2325,7 +2325,7 @@ func TestGH1007(t *testing.T) {
 	require.ErrorContains(t, err, `jwt.ParseInsecure`)
 }
 
-func TestParseInsecureRejectsKeyOptions(t *testing.T) {
+func TestParseInsecureRejectsVerificationOptions(t *testing.T) {
 	key, err := jwxtest.GenerateRsaJwk()
 	require.NoError(t, err, `jwxtest.GenerateRsaJwk should succeed`)
 
@@ -2353,6 +2353,8 @@ func TestParseInsecureRejectsKeyOptions(t *testing.T) {
 		{`WithKeySet`, jwt.WithKeySet(wrongSet)},
 		{`WithKeyProvider`, jwt.WithKeyProvider(noopProvider)},
 		{`WithVerifyAuto`, jwt.WithVerifyAuto(nil)},
+		{`WithVerifyOption carrying a key`, jwt.WithVerifyOption(jws.WithKey(jwa.RS256(), wrongKey))},
+		{`WithVerifyOption without a key`, jwt.WithVerifyOption(jws.WithStrictECDSA(true))},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := jwt.ParseInsecure(signed, tc.opt)

@@ -100,7 +100,7 @@ preserving them across Parse → Marshal → Parse.
 JSON Web Tokens per RFC 7519. Parse, sign, validate.
 
 - **Parse(s []byte, ...ParseOption) (Token, error)** — parse and optionally verify JWT
-- **ParseInsecure(s []byte, ...ParseOption) (Token, error)** — parse without verification/validation
+- **ParseInsecure(s []byte, ...ParseOption) (Token, error)** — parse without verification/validation; rejects `WithVerify`, `WithValidate`, key options, and `WithVerifyOption`
 - **Sign(t Token, ...SignOption) ([]byte, error)** — sign token to compact serialization
 - **Validate(t Token, ...ValidateOption) error** — validate claims (exp, nbf, iat, iss, aud, etc.)
 - **Equal(t1, t2 Token) bool** — compare JSON representations recursively with object member order ignored; preserve array order and numeric precision. Registered times use the configured JSON format precision. Marshal/format errors compare unequal

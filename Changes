@@ -19,6 +19,12 @@ v4.7.1 UNRELEASED
     so the caller's `jws.Headers` stay unchanged and nothing carries over into
     later tokens.
 
+  * [jwt] `jwt.ParseInsecure` now returns an error when given
+    `jwt.WithVerifyOption`, whatever it wraps. `jwt.ParseInsecure` does not
+    verify signatures, so the wrapped option, including a key passed as
+    `jws.WithKey`, would have no effect. Callers that share options with
+    `jwt.Parse` need to leave this one out.
+
 v4.7.0 27 November 2026
   * [jwk][jws] Added `jwk.WithRejectSmallOrderEd25519Keys`, a global option for
     `jwk.Settings`. When set to true, `jwk.ParseKey`, `jwk.Import`, and
