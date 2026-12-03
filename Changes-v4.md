@@ -22,7 +22,7 @@ For a step-by-step migration guide with before/after code examples, see [MIGRATI
   - `github.com/jwx-go/examples/v4` — examples (was `examples/` directory in the main repo)
   - `github.com/jwx-go/jwkfetch/v4` — all HTTP-based JWKS retrieval: one-shot fetching, whitelists, and background-refreshed caches (replaces `jwk.Fetch` / `jwk.Cache` and removes the `net/http`/`httprc` dependency from core jwx)
   - `github.com/jwx-go/mldsa/v4` — ML-DSA signature support (new, FIPS 204)
-  - `github.com/jwx-go/mlkem/v4` — ML-KEM key encapsulation for JWE (new, FIPS 203, draft-ietf-jose-pqc-kem)
+  - `github.com/jwx-go/mlkem/v4` — ML-KEM key encapsulation for JWE (new, FIPS 203, draft-ietf-jose-pqc-kem-05, superseded)
   - `github.com/jwx-go/hpkepq/v4` — post-quantum and hybrid HPKE key encryption (experimental)
   - `github.com/jwx-go/x448/v4` — X448 ECDH-ES key agreement and HPKE with DHKEM(X448) (new)
 

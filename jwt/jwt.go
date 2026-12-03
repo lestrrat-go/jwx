@@ -187,6 +187,9 @@ func Parse(s []byte, options ...ParseOption) (Token, error) {
 // `jwt.WithKeyProvider()`, and `jwt.WithVerifyAuto()` are rejected so
 // that typos like `jwt.ParseInsecure(data, jwt.WithKey(...))` cannot
 // silently skip verification. Use `jwt.Parse` when a key is available.
+//
+// `jwt.WithVerifyOption()` is rejected whatever it wraps, because
+// `jws.Verify()` is never called and the wrapped option would have no effect.
 func ParseInsecure(s []byte, options ...ParseOption) (Token, error) {
 	for _, opt := range options {
 		switch opt.Ident() {
@@ -194,6 +197,8 @@ func ParseInsecure(s []byte, options ...ParseOption) (Token, error) {
 			return nil, parseErrorf(`jwt.ParseInsecure`, `jwt.WithVerify() and jwt.WithValidate() may not be specified`)
 		case identKey{}, identKeySet{}, identKeyProvider{}, identVerifyAuto{}:
 			return nil, parseErrorf(`jwt.ParseInsecure`, `key-bearing options (jwt.WithKey, jwt.WithKeySet, jwt.WithKeyProvider, jwt.WithVerifyAuto) may not be specified; use jwt.Parse to verify with a key`)
+		case identVerifyOption{}:
+			return nil, parseErrorf(`jwt.ParseInsecure`, `jwt.WithVerifyOption() may not be specified; signatures are not verified, so it would have no effect`)
 		}
 	}
 
@@ -433,12 +438,22 @@ OUTER:
 				}
 			}
 
-			if i == 0 {
+			if i == 0 && !ctx.skipVerification {
 				// We were NOT enveloped in other formats
-				if !ctx.skipVerification {
-					if _, _, err := verifyJWS(ctx, payload); err != nil {
-						return nil, err
-					}
+				v, state, err := verifyJWS(ctx, payload)
+				if err != nil {
+					return nil, err
+				}
+				// Input that verifies is a JWS, whatever GuessFormat called
+				// it (a JSON serialization may look like a JWT). Only the
+				// verified payload may become the token.
+				payload = v
+				if !ctx.pedantic {
+					continue
+				}
+				if state == _JwsVerifyExpectNested {
+					expectNested = true
+					continue OUTER
 				}
 			}
 
@@ -452,13 +467,15 @@ OUTER:
 				return nil, fmt.Errorf(`unknown JWT format (pedantic)`)
 			}
 
-			if i == 0 {
-				// We were NOT enveloped in other formats
-				if !ctx.skipVerification {
-					if _, _, err := verifyJWS(ctx, payload); err != nil {
-						return nil, err
-					}
+			if i == 0 && !ctx.skipVerification {
+				// We were NOT enveloped in other formats. As above, only
+				// the verified payload may become the token.
+				v, _, err := verifyJWS(ctx, payload)
+				if err != nil {
+					return nil, err
 				}
+				payload = v
+				continue
 			}
 			break OUTER
 		case jwx.JWS:

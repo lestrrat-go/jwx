@@ -39,8 +39,8 @@ In v4, optional features are provided as standalone modules under [`github.com/j
 * [X448](#x448)
   * [HPKE-5-KE (AES-256-GCM)](#hpke-5-ke-aes-256-gcm)
   * [HPKE-6-KE (ChaCha20Poly1305)](#hpke-6-ke-chacha20poly1305)
+* [Post-Quantum HPKE (hpkepq)](#post-quantum-hpke-hpkepq)
 * [ML-KEM](#ml-kem)
-* [Post-quantum HPKE (hpkepq)](#post-quantum-hpke-hpkepq)
 * [HTTP JWK Set Retrieval (jwkfetch)](#http-jwk-set-retrieval-jwkfetch)
 * [Filters and Introspection (jwxfilter)](#filters-and-introspection-jwxfilter)
 * [Assembly base64 (asmbase64)](#assembly-base64-asmbase64)
@@ -938,6 +938,47 @@ Composite keys use the `AKP` key type, discriminated by the `alg` field. Support
 
 ---
 
+# Post-Quantum HPKE (hpkepq)
+
+Prefer `hpkepq` for post-quantum JWE because it follows the JOSE working group's current HPKE post-quantum draft.
+
+`hpkepq` adds post-quantum and PQ/T hybrid HPKE key encryption to JWE, following
+[`draft-ietf-jose-hpke-pq-pqt-02`](https://datatracker.ietf.org/doc/html/draft-ietf-jose-hpke-pq-pqt-02), the JOSE
+working group's PQ draft. It uses the stdlib `crypto/hpke` package.
+
+> **Experimental, draft-spec.** Algorithm names, key formats and messages may change before the draft becomes an RFC.
+
+| Algorithm | HPKE KEM | KDF | AEAD |
+|:----------|:---------|:----|:-----|
+| `HPKE-8-KE` | MLKEM768-P256 | SHAKE256 | AES-256-GCM |
+| `HPKE-9-KE` | MLKEM768-X25519 | SHAKE256 | AES-256-GCM |
+| `HPKE-10-KE` | MLKEM1024-P384 | SHAKE256 | AES-256-GCM |
+| `HPKE-12-KE` | ML-KEM-768 | SHAKE256 | AES-256-GCM |
+| `HPKE-13-KE` | ML-KEM-1024 | SHAKE256 | AES-256-GCM |
+
+```go
+import (
+    "github.com/jwx-go/hpkepq/v4"
+    "github.com/lestrrat-go/jwx/v4/jwe"
+)
+
+sk, _ := hpkepq.GenerateKey(hpkepq.HPKE9KE())
+
+encrypted, _ := jwe.Encrypt(payload, jwe.WithKey(hpkepq.HPKE9KE(), sk.PublicKey()))
+
+decrypted, _ := jwe.Decrypt(encrypted, jwe.WithKey(hpkepq.HPKE9KE(), sk))
+```
+
+Keys use the `AKP` JWK key type, and a key works only with the algorithm in its `alg` member. `jwk.Import` converts
+the module's keys to `jwk.Key`, and `jwe.WithKey` accepts either form. See
+[`hpkepq_example_test.go`](https://github.com/jwx-go/hpkepq/blob/develop/v4/hpkepq_example_test.go) for a runnable example.
+
+The module does not implement the integrated encryption algorithms (`HPKE-8`, `9`, `10`, `12`, `13`), HPKE PSK mode,
+or `recipient_extra_info`. Other experimental HPKE extensions may register `HPKE-10-KE` for a different algorithm;
+see the module README before combining extensions.
+
+---
+
 # ML-KEM
 
 ML-KEM is a post-quantum key encapsulation mechanism standardized in [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final). The module implements the JWE bindings from [`draft-ietf-jose-pqc-kem-05`](https://datatracker.ietf.org/doc/html/draft-ietf-jose-pqc-kem-05) using `crypto/mlkem`. Later revisions removed JOSE.
@@ -968,22 +1009,7 @@ decrypted, _ := jwe.Decrypt(encrypted, jwe.WithKey(jwxmlkem.MLKEM768(), dk))
 
 Supported algorithms: `ML-KEM-768`, `ML-KEM-1024` (direct), and `ML-KEM-768+A192KW`, `ML-KEM-1024+A256KW` (key wrap variants). Raw `*mlkem.EncapsulationKey*`/`*mlkem.DecapsulationKey*` values and `jwk.Key` values are both accepted via `jwe.WithKey`. See [`examples/mlkem_encrypt_decrypt_example_test.go`](https://github.com/jwx-go/examples/blob/v4/mlkem_encrypt_decrypt_example_test.go) for a runnable example.
 
-**JWK round-trip behavior:** `draft-ietf-jose-pqc-kem` defines the `priv` field as the 32-byte `d` seed only, while stdlib `crypto/mlkem` requires the full 64-byte `d || z` seed. This module stores `d` in `priv` and preserves the implicit-rejection value in a private `z` field so ML-KEM private JWKs round-trip back to the same stdlib seed. Legacy ML-KEM JWKs without `z` still import; on export, the module derives a deterministic fallback `z` from `d` and the ML-KEM parameter set so reconstructed keys remain stable across processes and restarts. See the [module README](https://github.com/jwx-go/mlkem) for details.
-
----
-
-# Post-quantum HPKE (hpkepq)
-
-The preferred extension for post-quantum JWE is [`hpkepq`](https://github.com/jwx-go/hpkepq). It follows
-[`draft-ietf-jose-hpke-pq-pqt-02`](https://datatracker.ietf.org/doc/html/draft-ietf-jose-hpke-pq-pqt-02), the JOSE
-working group's post-quantum HPKE draft. The alternative [mlkem](#ml-kem) follows an older draft whose later revisions
-removed JOSE; the extensions' keys and messages are incompatible.
-
-The experimental module registers `HPKE-8-KE`, `HPKE-9-KE`, `HPKE-10-KE`, `HPKE-12-KE`, and `HPKE-13-KE` and uses
-AKP JWK keys. See the [module example](https://github.com/jwx-go/hpkepq/blob/develop/v4/hpkepq_example_test.go) for key
-generation, encryption, and decryption. Algorithm names, key formats, and messages may change as the draft changes.
-Other experimental HPKE extensions can register the same algorithm names for different suites; see the module README
-before combining extensions.
+**JWK round-trip behavior:** `draft-ietf-jose-pqc-kem-05` defines the `priv` field as the 32-byte `d` seed only, while stdlib `crypto/mlkem` requires the full 64-byte `d || z` seed. This module stores `d` in `priv` and preserves the implicit-rejection value in a private `z` field so ML-KEM private JWKs round-trip back to the same stdlib seed. Legacy ML-KEM JWKs without `z` still import; on export, the module derives a deterministic fallback `z` from `d` and the ML-KEM parameter set so reconstructed keys remain stable across processes and restarts. See the [module README](https://github.com/jwx-go/mlkem) for details.
 
 ---
 

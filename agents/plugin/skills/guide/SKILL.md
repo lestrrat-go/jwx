@@ -358,7 +358,7 @@ mlkem draft removed JOSE. See [extensions](../../../../docs/10-extensions.md#pos
 Default jwx supports the common RFC 7518 algorithms (RS*, PS*, ES*, HS*, EdDSA, A*GCM, RSA-OAEP-*, etc.) out of the
 box. Non-default algorithm modules must be added to `go.mod` and imported so their `init()` functions run. Use a named
 import when calling the module's algorithm constructors. A missing import commonly causes `algorithm not registered`
-errors for ES256K, Ed448, ML-DSA, ML-KEM, and X448. Tooling modules such as `jwkfetch`, `jwxfilter`, `jwxmigrate`, and
+errors for ES256K, Ed448, ML-DSA, ML-KEM, PQ HPKE, and X448. Tooling modules such as `jwkfetch`, `jwxfilter`, `jwxmigrate`, and
 `examples` are ordinary APIs or repositories, not algorithm registrars.
 
 ML-DSA is the one exception, and it depends on the toolchain. From Go 1.27 on, `crypto/mldsa` is in the standard library, so jwx registers `jwa.MLDSA44()`/`MLDSA65()`/`MLDSA87()` natively and no companion module or side-effect import is needed. On Go 1.26 the algorithms are not registered at all, and `github.com/jwx-go/mldsa/v4` is still required.

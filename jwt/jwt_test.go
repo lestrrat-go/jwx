@@ -2325,7 +2325,7 @@ func TestGH1007(t *testing.T) {
 	require.ErrorContains(t, err, `jwt.ParseInsecure`)
 }
 
-func TestParseInsecureRejectsKeyOptions(t *testing.T) {
+func TestParseInsecureRejectsVerificationOptions(t *testing.T) {
 	key, err := jwxtest.GenerateRsaJwk()
 	require.NoError(t, err, `jwxtest.GenerateRsaJwk should succeed`)
 
@@ -2353,6 +2353,8 @@ func TestParseInsecureRejectsKeyOptions(t *testing.T) {
 		{`WithKeySet`, jwt.WithKeySet(wrongSet)},
 		{`WithKeyProvider`, jwt.WithKeyProvider(noopProvider)},
 		{`WithVerifyAuto`, jwt.WithVerifyAuto(nil)},
+		{`WithVerifyOption carrying a key`, jwt.WithVerifyOption(jws.WithKey(jwa.RS256(), wrongKey))},
+		{`WithVerifyOption without a key`, jwt.WithVerifyOption(jws.WithStrictECDSA(true))},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := jwt.ParseInsecure(signed, tc.opt)
@@ -2555,4 +2557,227 @@ func TestParseInsecureUnwrapsNestedJWS(t *testing.T) {
 	iss, ok := got.Issuer()
 	require.True(t, ok, `inner issuer claim should be present after unwrap`)
 	require.Equal(t, "nested-test", iss)
+}
+
+// TestSerializerDoesNotModifySignOptions checks that signing a token writes
+// "typ" and "cty" to headers owned by that one call. Neither the caller's
+// Headers nor the options held by a Serializer may change.
+func TestSerializerDoesNotModifySignOptions(t *testing.T) {
+	key := []byte(`0123456789abcdef0123456789abcdef`)
+
+	newHeaders := func(t *testing.T) jws.Headers {
+		t.Helper()
+		hdrs := jws.NewHeaders()
+		require.NoError(t, hdrs.Set(`x-custom`, `value`))
+		return hdrs
+	}
+
+	protectedHeaders := func(t *testing.T, signed []byte) jws.Headers {
+		t.Helper()
+		msg, err := jws.Parse(signed)
+		require.NoError(t, err)
+		require.Len(t, msg.Signatures(), 1)
+		return msg.Signatures()[0].ProtectedHeaders()
+	}
+
+	t.Run("caller headers stay unchanged", func(t *testing.T) {
+		hdrs := newHeaders(t)
+		option := jwt.WithKey(jwa.HS256(), key, jws.WithProtectedHeaders(hdrs))
+
+		signed, err := jwt.Sign(jwt.New(), option)
+		require.NoError(t, err)
+		typ, _ := protectedHeaders(t, signed).Type()
+		require.Equal(t, `JWT`, typ)
+		require.Equal(t, []string{`x-custom`}, hdrs.Keys())
+
+		signed, err = jwt.NewSerializer().Sign(option).Serialize(jwt.New())
+		require.NoError(t, err)
+		typ, _ = protectedHeaders(t, signed).Type()
+		require.Equal(t, `JWT`, typ)
+		require.Equal(t, []string{`x-custom`}, hdrs.Keys())
+	})
+
+	t.Run("cty does not carry over to later tokens", func(t *testing.T) {
+		option := jwt.WithKey(jwa.HS256(), key, jws.WithProtectedHeaders(newHeaders(t)))
+
+		nested, err := jwt.NewSerializer().
+			Sign(jwt.WithKey(jwa.HS256(), key)).
+			Sign(option).
+			Serialize(jwt.New())
+		require.NoError(t, err)
+		cty, _ := protectedHeaders(t, nested).ContentType()
+		require.Equal(t, `JWT`, cty)
+
+		signed, err := jwt.NewSerializer().Sign(option).Serialize(jwt.New())
+		require.NoError(t, err)
+		_, ok := protectedHeaders(t, signed).ContentType()
+		require.False(t, ok, `a token with one signing step must not have "cty"`)
+	})
+
+	// The race detector reports a write to shared options in these cases.
+	testcases := []struct {
+		name   string
+		option jwt.SignOption
+	}{
+		{name: "key", option: jwt.WithKey(jwa.HS256(), key)},
+		{name: "key with protected headers", option: jwt.WithKey(jwa.HS256(), key, jws.WithProtectedHeaders(newHeaders(t)))},
+		{name: "insecure no signature", option: jwt.WithInsecureNoSignature()},
+	}
+	for _, tc := range testcases {
+		t.Run("concurrent use with "+tc.name, func(t *testing.T) {
+			const workers = 8
+			const iterations = 50
+			serializer := jwt.NewSerializer().Sign(tc.option)
+
+			type result struct {
+				signed []byte
+				err    error
+			}
+			results := make(chan result, workers*iterations)
+			for range workers {
+				go func() {
+					for range iterations {
+						signed, err := serializer.Serialize(jwt.New())
+						results <- result{signed: signed, err: err}
+					}
+				}()
+			}
+			for range workers * iterations {
+				res := <-results
+				require.NoError(t, res.err)
+				typ, _ := protectedHeaders(t, res.signed).Type()
+				require.Equal(t, `JWT`, typ)
+			}
+		})
+	}
+}
+
+// With jwt.WithVerifyOption(jws.WithJSON()), jwt.Parse accepts a JWS in JSON
+// serialization. The token must come from the verified payload only, never from
+// other members of the JSON object.
+func TestParseJSONSerializationUsesVerifiedPayload(t *testing.T) {
+	key := []byte(`0123456789abcdef0123456789abcdef`)
+
+	jwkKey, err := jwk.Import[jwk.Key](key)
+	require.NoError(t, err)
+	require.NoError(t, jwkKey.Set(jwk.KeyIDKey, `k1`))
+	require.NoError(t, jwkKey.Set(jwk.AlgorithmKey, jwa.HS256()))
+	set := jwk.NewSet()
+	require.NoError(t, set.AddKey(jwkKey))
+
+	sign := func(t *testing.T, expiration time.Time) []byte {
+		t.Helper()
+		tok, err := jwt.NewBuilder().Subject(`signed`).Expiration(expiration).Build()
+		require.NoError(t, err)
+		signed, err := jwt.Sign(tok, jwt.WithKey(jwa.HS256(), jwkKey))
+		require.NoError(t, err)
+		return signed
+	}
+	// flat and general rewrite a compact JWS into JSON serialization, adding
+	// the given members next to the signed ones.
+	flat := func(compact []byte, extra string) []byte {
+		p := strings.Split(string(compact), `.`)
+		return []byte(`{"protected":"` + p[0] + `","payload":"` + p[1] + `","signature":"` + p[2] + `"` + extra + `}`)
+	}
+	general := func(compact []byte, extra string) []byte {
+		p := strings.Split(string(compact), `.`)
+		return []byte(`{"payload":"` + p[1] + `","signatures":[{"protected":"` + p[0] + `","signature":"` + p[2] + `"}]` + extra + `}`)
+	}
+	const unsigned = `,"sub":"unsigned","role":"unsigned"`
+	const unsignedAudience = unsigned + `,"aud":"unsigned"`
+
+	valid := sign(t, time.Now().Add(time.Hour))
+	expired := sign(t, time.Now().Add(-time.Hour))
+
+	withKey := jwt.WithKey(jwa.HS256(), jwkKey)
+	withJSON := jwt.WithVerifyOption(jws.WithJSON())
+
+	requireSignedClaims := func(t *testing.T, tok jwt.Token) {
+		t.Helper()
+		sub, ok := tok.Subject()
+		require.True(t, ok, `"sub" should be present`)
+		require.Equal(t, `signed`, sub)
+		require.False(t, tok.Has(`role`), `"role" is not part of the signed payload`)
+		require.False(t, tok.Has(jwt.AudienceKey), `"aud" is not part of the signed payload`)
+		require.False(t, tok.Has(`signature`), `JWS members are not claims`)
+	}
+
+	testcases := []struct {
+		name    string
+		input   []byte
+		options []jwt.ParseOption
+	}{
+		{name: `flattened`, input: flat(valid, ``)},
+		{name: `flattened with extra members`, input: flat(valid, unsigned)},
+		{name: `flattened with extra audience`, input: flat(valid, unsignedAudience)},
+		{name: `flattened with extra audience, pedantic`, input: flat(valid, unsignedAudience), options: []jwt.ParseOption{jwt.WithPedantic(true)}},
+		{name: `general`, input: general(valid, ``)},
+		{name: `general with extra audience`, input: general(valid, unsignedAudience)},
+	}
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			for name, keyOption := range map[string]jwt.ParseOption{`key`: withKey, `key set`: jwt.WithKeySet(set)} {
+				t.Run(name, func(t *testing.T) {
+					options := append([]jwt.ParseOption{keyOption, withJSON}, tc.options...)
+					tok, err := jwt.Parse(tc.input, options...)
+					require.NoError(t, err)
+					requireSignedClaims(t, tok)
+				})
+			}
+		})
+	}
+
+	t.Run(`signed expiration applies`, func(t *testing.T) {
+		for name, input := range map[string][]byte{
+			`flattened`:                   flat(expired, ``),
+			`flattened with extra member`: flat(expired, `,"exp":9999999999`),
+			`general with extra audience`: general(expired, unsignedAudience+`,"exp":9999999999`),
+		} {
+			t.Run(name, func(t *testing.T) {
+				_, err := jwt.Parse(input, withKey, withJSON)
+				require.ErrorIs(t, err, jwt.TokenExpiredError{})
+			})
+		}
+	})
+
+	t.Run(`audience check uses signed claims`, func(t *testing.T) {
+		_, err := jwt.Parse(general(valid, unsignedAudience), withKey, withJSON, jwt.WithAudience(`unsigned`))
+		require.ErrorIs(t, err, jwt.InvalidAudienceError{})
+	})
+
+	t.Run(`detached payload`, func(t *testing.T) {
+		msg, err := jws.Parse(valid)
+		require.NoError(t, err)
+		p := strings.Split(string(valid), `.`)
+		input := []byte(`{"protected":"` + p[0] + `","signature":"` + p[2] + `"` + unsigned + `}`)
+
+		tok, err := jwt.Parse(input, withKey, withJSON, jwt.WithVerifyOption(jws.WithDetachedPayload(msg.Payload())))
+		require.NoError(t, err)
+		requireSignedClaims(t, tok)
+	})
+
+	t.Run(`jwt.Sign with JSON serialization`, func(t *testing.T) {
+		src, err := jwt.NewBuilder().Subject(`signed`).Build()
+		require.NoError(t, err)
+		signed, err := jwt.Sign(src, withKey.(jwt.SignOption), jwt.WithSignOption(jws.WithJSON()))
+		require.NoError(t, err)
+
+		tok, err := jwt.Parse(signed, withKey, withJSON)
+		require.NoError(t, err)
+		requireSignedClaims(t, tok)
+	})
+
+	t.Run(`nested token`, func(t *testing.T) {
+		outer, err := jws.Sign(valid, jws.WithKey(jwa.HS256(), jwkKey), jws.WithJSON())
+		require.NoError(t, err)
+		var envelope map[string]any
+		require.NoError(t, json.Unmarshal(outer, &envelope))
+		envelope[`aud`] = `unsigned`
+		input, err := json.Marshal(envelope)
+		require.NoError(t, err)
+
+		tok, err := jwt.Parse(input, withKey, withJSON)
+		require.NoError(t, err)
+		requireSignedClaims(t, tok)
+	})
 }
