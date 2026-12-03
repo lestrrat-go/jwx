@@ -3,8 +3,11 @@
 ## Overview
 
 Extension modules under `github.com/jwx-go/*` (asmbase64, compsig, ed448, es256k, examples,
-hpkepq, jwkfetch, jwxfilter, jwxmigrate, mlkem, mldsa, reddy-pqchpke, x448, benchmarks) are managed as "companion modules." They live in
+hpkepq, jwkfetch, jwxfilter, jwxmigrate, mlkem, mldsa, x448, benchmarks) are managed as "companion modules." They live in
 separate repos but share CI workflows, dependabot config, and development tooling.
+
+For post-quantum JWE, prefer `hpkepq`: it follows the JOSE HPKE PQ working-group draft. `mlkem` follows an older
+draft whose later revisions removed JOSE; keys and messages are incompatible. See [extensions](../../docs/10-extensions.md#post-quantum-hpke-hpkepq).
 
 ## House style: `init()` and Register\* failures
 

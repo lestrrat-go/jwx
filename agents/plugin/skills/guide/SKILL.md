@@ -332,9 +332,11 @@ ML-DSA note below.
 | Module | What it enables | When to use |
 |--------|-----------------|-------------|
 | `github.com/jwx-go/x448/v4` | X448 ECDH-ES, HPKE with DHKEM(X448), incl. HPKE-5-KE and HPKE-6-KE | Stronger ECDH than X25519 when required. |
-| `github.com/jwx-go/hpkepq/v4` | PQ and PQ/T hybrid HPKE key encryption (`hpkepq.HPKE9KE()`, also 8, 10, 12, 13) per draft-ietf-jose-hpke-pq-pqt-02 | **Experimental, draft-spec.** First choice for new post-quantum JWE. NEVER import with `reddy-pqchpke`. |
-| `github.com/jwx-go/mlkem/v4` | ML-KEM-768/1024 (post-quantum KEM) per draft-ietf-jose-pqc-kem-05 | **Experimental, superseded draft** (-06 removed JOSE). Post-quantum key encapsulation. |
-| `github.com/jwx-go/reddy-pqchpke/v4` | Hybrid PQ HPKE per draft-reddy-cose-jose-pqc-hybrid-hpke-11 | **Highly experimental, replaced draft.** Its `HPKE-10-KE` differs from `draft-ietf-jose-hpke-pq-pqt`. PQ + classical hybrid. |
+| `github.com/jwx-go/mlkem/v4` | ML-KEM-768/1024 per draft-ietf-jose-pqc-kem-05 | Experimental alternative; keys and messages are incompatible with hpkepq. |
+| `github.com/jwx-go/hpkepq/v4` | Post-quantum and hybrid HPKE per draft-ietf-jose-hpke-pq-pqt-02 | Experimental; preferred for post-quantum JWE. |
+
+Prefer HPKE via hpkepq: it follows the JOSE working group's HPKE post-quantum draft. Later revisions of the older
+mlkem draft removed JOSE. See [extensions](../../../../docs/10-extensions.md#post-quantum-hpke-hpkepq).
 
 ### Tooling and backends
 

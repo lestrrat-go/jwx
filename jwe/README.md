@@ -20,6 +20,10 @@ Package jwe implements JWE as described in [RFC 7516](https://tools.ietf.org/htm
 | ML-KEM-768                               | mlkem.MLKEM768() / MLKEM768A192KW() | Companion module [`github.com/jwx-go/mlkem`](https://github.com/jwx-go/mlkem) (draft-ietf-jose-pqc-kem-05, superseded) |
 | ML-KEM-1024                              | mlkem.MLKEM1024() / MLKEM1024A256KW() | Companion module [`github.com/jwx-go/mlkem`](https://github.com/jwx-go/mlkem) (draft-ietf-jose-pqc-kem-05, superseded) |
 
+For post-quantum JWE, prefer HPKE via [hpkepq](../docs/10-extensions.md#post-quantum-hpke-hpkepq): it follows the
+JOSE working group's HPKE post-quantum draft, while mlkem follows an older draft whose later revisions removed JOSE.
+Both extensions are experimental, and their keys and messages are incompatible.
+
 ## Supported content encryption algorithms
 
 | Algorithm                   | Constant in [jwa](../jwa) | Required CEK length |
