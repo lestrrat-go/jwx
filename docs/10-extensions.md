@@ -947,7 +947,6 @@ Composite keys use the `AKP` key type, discriminated by the `alg` field. Support
 working group's PQ draft. It uses the stdlib `crypto/hpke` package.
 
 > **Experimental, draft-spec.** Algorithm names, key formats and messages may change before the draft becomes an RFC.
-> The module has no tagged release yet.
 
 | Algorithm | HPKE KEM | KDF | AEAD |
 |:----------|:---------|:----|:-----|
