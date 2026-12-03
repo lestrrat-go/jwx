@@ -62,7 +62,7 @@ func RunJoseCommand(ctx context.Context, t *testing.T, args []string, outw, errw
 	if errw == nil {
 		cmd.Stderr = &errout
 	} else {
-		cmd.Stderr = io.MultiWriter(outw, &errout)
+		cmd.Stderr = io.MultiWriter(errw, &errout)
 	}
 
 	t.Logf("Executing `%s %s`\n", ExecutablePath(), strings.Join(args, " "))
