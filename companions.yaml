@@ -21,6 +21,9 @@ modules:
   - name: examples
     repo: git@github.com:jwx-go/examples.git
     branch: develop/v4
+  - name: hpkepq
+    repo: git@github.com:jwx-go/hpkepq.git
+    branch: develop/v4
   - name: jwkfetch
     repo: git@github.com:jwx-go/jwkfetch.git
     branch: develop/v4

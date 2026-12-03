@@ -16,6 +16,7 @@ Package jwe implements JWE as described in [RFC 7516](https://tools.ietf.org/htm
 | AES-GCM key wrap (128/192/256)           | jwa.A128GCMKW / A192GCMKW / A256GCMKW | |
 | PBES2 + HMAC-SHA + AES key wrap          | jwa.PBES2_HS256_A128KW / HS384_A192KW / HS512_A256KW | |
 | HPKE (multiple modes)                    | jwa.HPKE_0_KE .. HPKE_7_KE | Single-recipient only |
+| Post-quantum and PQ/T hybrid HPKE        | hpkepq.HPKE8KE() / HPKE9KE() / HPKE10KE() / HPKE12KE() / HPKE13KE() | Companion module [`github.com/jwx-go/hpkepq`](https://github.com/jwx-go/hpkepq) (draft-ietf-jose-hpke-pq-pqt-02, experimental) |
 | ML-KEM-768                               | mlkem.MLKEM768() / MLKEM768A192KW() | Companion module [`github.com/jwx-go/mlkem`](https://github.com/jwx-go/mlkem) (draft-ietf-jose-pqc-kem-05, superseded) |
 | ML-KEM-1024                              | mlkem.MLKEM1024() / MLKEM1024A256KW() | Companion module [`github.com/jwx-go/mlkem`](https://github.com/jwx-go/mlkem) (draft-ietf-jose-pqc-kem-05, superseded) |
 
