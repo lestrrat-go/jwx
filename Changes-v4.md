@@ -22,8 +22,8 @@ For a step-by-step migration guide with before/after code examples, see [MIGRATI
   - `github.com/jwx-go/examples/v4` — examples (was `examples/` directory in the main repo)
   - `github.com/jwx-go/jwkfetch/v4` — all HTTP-based JWKS retrieval: one-shot fetching, whitelists, and background-refreshed caches (replaces `jwk.Fetch` / `jwk.Cache` and removes the `net/http`/`httprc` dependency from core jwx)
   - `github.com/jwx-go/mldsa/v4` — ML-DSA signature support (new, FIPS 204)
-  - `github.com/jwx-go/mlkem/v4` — ML-KEM key encapsulation for JWE (new, FIPS 203, draft-ietf-jose-pqc-kem)
-  - `github.com/jwx-go/reddy-pqchpke/v4` — hybrid PQ HPKE (X25519 + ML-KEM-768 via X-Wing; draft-reddy-cose-jose-pqc-hybrid-hpke, very early)
+  - `github.com/jwx-go/mlkem/v4` — ML-KEM key encapsulation for JWE (new, FIPS 203, draft-ietf-jose-pqc-kem-05, since superseded)
+  - `github.com/jwx-go/reddy-pqchpke/v4` — hybrid PQ HPKE (X25519 + ML-KEM-768 via X-Wing; draft-reddy-cose-jose-pqc-hybrid-hpke, since replaced)
   - `github.com/jwx-go/x448/v4` — X448 ECDH-ES key agreement and HPKE with DHKEM(X448) (new)
 
   In addition, `github.com/jwx-go/jwxmigrate` provides a CLI tool that applies
@@ -329,9 +329,11 @@ For a step-by-step migration guide with before/after code examples, see [MIGRATI
 * ML-KEM (FIPS 203) key encapsulation for JWE is provided as a companion
   module at [`github.com/jwx-go/mlkem`](https://github.com/jwx-go/mlkem).
   Importing it for side effects registers `ML-KEM-768`, `ML-KEM-1024`,
-  `ML-KEM-768+A192KW`, and `ML-KEM-1024+A256KW` per draft-ietf-jose-pqc-kem.
-  ML-KEM lives in a companion (rather than core jwx) because the JOSE binding
-  is still an Internet-Draft. Core jwx exposes a `jwebb.MLKEMKeyEncrypter` /
+  `ML-KEM-768+A192KW`, and `ML-KEM-1024+A256KW` per draft-ietf-jose-pqc-kem-05.
+  Revision -06 of that draft removed JOSE, so these four algorithms follow a
+  superseded specification. The JOSE working group's current PQ draft,
+  draft-ietf-jose-hpke-pq-pqt, defines ML-KEM through HPKE with different
+  algorithm names and messages. Core jwx exposes a `jwebb.MLKEMKeyEncrypter` /
   `jwebb.MLKEMKeyDecrypter` extension hook that the companion plugs into.
 
 * HPKE key encryption (draft-ietf-jose-hpke-encrypt-16) is now supported for JWE.
