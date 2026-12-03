@@ -23,7 +23,7 @@ For a step-by-step migration guide with before/after code examples, see [MIGRATI
   - `github.com/jwx-go/jwkfetch/v4` — all HTTP-based JWKS retrieval: one-shot fetching, whitelists, and background-refreshed caches (replaces `jwk.Fetch` / `jwk.Cache` and removes the `net/http`/`httprc` dependency from core jwx)
   - `github.com/jwx-go/mldsa/v4` — ML-DSA signature support (new, FIPS 204)
   - `github.com/jwx-go/mlkem/v4` — ML-KEM key encapsulation for JWE (new, FIPS 203, draft-ietf-jose-pqc-kem)
-  - `github.com/jwx-go/reddy-pqchpke/v4` — hybrid PQ HPKE (X25519 + ML-KEM-768 via X-Wing; draft-reddy-cose-jose-pqc-hybrid-hpke, very early)
+  - `github.com/jwx-go/hpkepq/v4` — post-quantum and hybrid HPKE key encryption (experimental)
   - `github.com/jwx-go/x448/v4` — X448 ECDH-ES key agreement and HPKE with DHKEM(X448) (new)
 
   In addition, `github.com/jwx-go/jwxmigrate` provides a CLI tool that applies
@@ -330,18 +330,19 @@ For a step-by-step migration guide with before/after code examples, see [MIGRATI
   module at [`github.com/jwx-go/mlkem`](https://github.com/jwx-go/mlkem).
   Importing it for side effects registers `ML-KEM-768`, `ML-KEM-1024`,
   `ML-KEM-768+A192KW`, and `ML-KEM-1024+A256KW` per draft-ietf-jose-pqc-kem.
-  ML-KEM lives in a companion (rather than core jwx) because the JOSE binding
-  is still an Internet-Draft. Core jwx exposes a `jwebb.MLKEMKeyEncrypter` /
+  The module follows draft-ietf-jose-pqc-kem-05; later revisions removed JOSE.
+  Prefer HPKE via [`hpkepq`](https://github.com/jwx-go/hpkepq), which follows
+  the JOSE working group's HPKE post-quantum draft. Their keys and messages are
+  incompatible. Core jwx exposes a `jwebb.MLKEMKeyEncrypter` /
   `jwebb.MLKEMKeyDecrypter` extension hook that the companion plugs into.
 
 * HPKE key encryption (draft-ietf-jose-hpke-encrypt-16) is now supported for JWE.
   Six algorithms are available: `HPKE-0-KE` through `HPKE-7-KE`, covering
   DHKEM(P-256), DHKEM(P-384), DHKEM(P-521), and DHKEM(X25519) with various
   KDF/AEAD combinations. Uses Go 1.26 `crypto/hpke`. X448-based HPKE is
-  available via the `github.com/jwx-go/x448/v4` companion module. A very early
-  hybrid PQ HPKE variant (X25519 + ML-KEM-768) is available via
-  `github.com/jwx-go/reddy-pqchpke/v4`. **These are based on draft specifications
-  and the APIs are not yet stable.**
+  available via the `github.com/jwx-go/x448/v4` companion module. Post-quantum
+  and hybrid HPKE are available via `github.com/jwx-go/hpkepq/v4`. These are
+  based on draft specifications and the APIs are not yet stable.
 
 ## JWX
 

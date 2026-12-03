@@ -18,8 +18,8 @@ In v4, optional features are provided as standalone modules under [`github.com/j
 | Module | Capability | Key Package |
 |:-------|:-----------|:------------|
 | [`github.com/jwx-go/x448/v4`](https://github.com/jwx-go/x448) | X448 ECDH-ES, HPKE with DHKEM(X448) | [`github.com/cloudflare/circl/dh/x448`](https://pkg.go.dev/github.com/cloudflare/circl/dh/x448) |
-| [`github.com/jwx-go/mlkem/v4`](https://github.com/jwx-go/mlkem) | ML-KEM-768/1024 (with and without AES key wrap) per draft-ietf-jose-pqc-kem — **experimental, draft-spec** | [`crypto/mlkem`](https://pkg.go.dev/crypto/mlkem) (jwx requires Go 1.26) |
-| [`github.com/jwx-go/reddy-pqchpke/v4`](https://github.com/jwx-go/reddy-pqchpke) | Hybrid PQ HPKE (HPKE-10-KE, HPKE-11-KE) per draft-reddy-cose-jose-pqc-hybrid-hpke — **experimental, pre-WG-adoption** | [`github.com/cloudflare/circl/kem/xwing`](https://pkg.go.dev/github.com/cloudflare/circl/kem/xwing) |
+| [`github.com/jwx-go/mlkem/v4`](https://github.com/jwx-go/mlkem) | ML-KEM-768/1024 per draft-ietf-jose-pqc-kem-05 — experimental alternative | [`crypto/mlkem`](https://pkg.go.dev/crypto/mlkem) |
+| [`github.com/jwx-go/hpkepq/v4`](https://github.com/jwx-go/hpkepq) | Post-quantum and hybrid HPKE key encryption — experimental, preferred | [`crypto/hpke`](https://pkg.go.dev/crypto/hpke) |
 
 ### Tooling / Backends
 
@@ -40,7 +40,7 @@ In v4, optional features are provided as standalone modules under [`github.com/j
   * [HPKE-5-KE (AES-256-GCM)](#hpke-5-ke-aes-256-gcm)
   * [HPKE-6-KE (ChaCha20Poly1305)](#hpke-6-ke-chacha20poly1305)
 * [ML-KEM](#ml-kem)
-* [Hybrid PQ HPKE (reddy-pqchpke)](#hybrid-pq-hpke-reddy-pqchpke)
+* [Post-quantum HPKE (hpkepq)](#post-quantum-hpke-hpkepq)
 * [HTTP JWK Set Retrieval (jwkfetch)](#http-jwk-set-retrieval-jwkfetch)
 * [Filters and Introspection (jwxfilter)](#filters-and-introspection-jwxfilter)
 * [Assembly base64 (asmbase64)](#assembly-base64-asmbase64)
@@ -940,9 +940,10 @@ Composite keys use the `AKP` key type, discriminated by the `alg` field. Support
 
 # ML-KEM
 
-ML-KEM is a post-quantum key encapsulation mechanism standardized in [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final). The module implements the JWE bindings from [`draft-ietf-jose-pqc-kem`](https://datatracker.ietf.org/doc/draft-ietf-jose-pqc-kem/) using the stdlib `crypto/mlkem` package — no third-party dependency.
+ML-KEM is a post-quantum key encapsulation mechanism standardized in [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final). The module implements the JWE bindings from [`draft-ietf-jose-pqc-kem-05`](https://datatracker.ietf.org/doc/html/draft-ietf-jose-pqc-kem-05) using `crypto/mlkem`. Later revisions removed JOSE.
 
-> **Experimental.** The draft is still in active IETF development. Once it is published as an RFC, ML-KEM support may fold into the main jwx module and this companion will be deprecated.
+For post-quantum JWE, prefer HPKE via [hpkepq](#post-quantum-hpke-hpkepq): it follows the JOSE working group's HPKE
+post-quantum draft. Both extensions are experimental, and their keys and messages are incompatible.
 
 To use ML-KEM, import [`github.com/jwx-go/mlkem/v4`](https://github.com/jwx-go/mlkem) for its side effects. Keys use the `AKP` JWK key type.
 
@@ -971,26 +972,18 @@ Supported algorithms: `ML-KEM-768`, `ML-KEM-1024` (direct), and `ML-KEM-768+A192
 
 ---
 
-# Hybrid PQ HPKE (reddy-pqchpke)
+# Post-quantum HPKE (hpkepq)
 
-Hybrid post-quantum HPKE key encryption pairing X25519 with ML-KEM-768 via the [X-Wing KEM](https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/), SHAKE256 as the HPKE KDF, and AES-256-GCM or ChaCha20-Poly1305 as the AEAD. Tracks [`draft-reddy-cose-jose-pqc-hybrid-hpke`](https://datatracker.ietf.org/doc/draft-reddy-cose-jose-pqc-hybrid-hpke/).
+The preferred extension for post-quantum JWE is [`hpkepq`](https://github.com/jwx-go/hpkepq). It follows
+[`draft-ietf-jose-hpke-pq-pqt-02`](https://datatracker.ietf.org/doc/html/draft-ietf-jose-hpke-pq-pqt-02), the JOSE
+working group's post-quantum HPKE draft. The alternative [mlkem](#ml-kem) follows an older draft whose later revisions
+removed JOSE; the extensions' keys and messages are incompatible.
 
-> **Experimental, pre-WG-adoption.** This is an individual IETF submission, not a WG document. Algorithm identifiers, KDF info bytes, and key encodings may change without notice. Do not use for interoperable production traffic yet.
-
-To use hybrid PQ HPKE, import [`github.com/jwx-go/reddy-pqchpke/v4`](https://github.com/jwx-go/reddy-pqchpke) for its side effects. The module registers AKP key import/export and two key-encryption-mode HPKE algorithms:
-
-| Algorithm | KEM | KDF | AEAD |
-|:----------|:----|:----|:-----|
-| `HPKE-10-KE` | X25519+ML-KEM-768 (X-Wing) | SHAKE256 | AES-256-GCM |
-| `HPKE-11-KE` | X25519+ML-KEM-768 (X-Wing) | SHAKE256 | ChaCha20-Poly1305 |
-
-```go
-import (
-    _ "github.com/jwx-go/reddy-pqchpke/v4"
-)
-```
-
-The module intentionally implements only the X25519+ML-KEM-768 ciphersuite (the only hybrid in the draft that corresponds to a named, peer-reviewed construction). See [`examples/pqchpke_encrypt_decrypt_example_test.go`](https://github.com/jwx-go/examples/blob/v4/pqchpke_encrypt_decrypt_example_test.go) for a runnable encrypt/decrypt example.
+The experimental module registers `HPKE-8-KE`, `HPKE-9-KE`, `HPKE-10-KE`, `HPKE-12-KE`, and `HPKE-13-KE` and uses
+AKP JWK keys. See the [module example](https://github.com/jwx-go/hpkepq/blob/develop/v4/hpkepq_example_test.go) for key
+generation, encryption, and decryption. Algorithm names, key formats, and messages may change as the draft changes.
+Other experimental HPKE extensions can register the same algorithm names for different suites; see the module README
+before combining extensions.
 
 ---
 

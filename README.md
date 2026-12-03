@@ -187,9 +187,12 @@ Additionally supported via the main module or [extension modules](docs/10-extens
 
 | Specification | Support |
 |---------------|---------|
-| [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final) (ML-KEM) | JWE key encapsulation via [`github.com/jwx-go/mlkem`](https://github.com/jwx-go/mlkem): ML-KEM-768, ML-KEM-1024, hybrid variants (draft-ietf-jose-pqc-kem) |
+| [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final) (ML-KEM) | JWE key encryption via [`github.com/jwx-go/hpkepq`](https://github.com/jwx-go/hpkepq) or [`github.com/jwx-go/mlkem`](https://github.com/jwx-go/mlkem) |
 | [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final) (ML-DSA) | JWS signatures: native from Go 1.27 on, via [`github.com/jwx-go/mldsa`](https://github.com/jwx-go/mldsa) on Go 1.26 ([details](docs/10-extensions.md#which-implementation-you-get)) |
 
+For post-quantum JWE, prefer HPKE via [hpkepq](docs/10-extensions.md#post-quantum-hpke-hpkepq): it follows the
+JOSE working group's HPKE post-quantum draft, while mlkem follows an older draft whose later revisions removed JOSE.
+Both extensions are experimental, and their keys and messages are incompatible.
 
 ## History
 
