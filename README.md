@@ -187,6 +187,7 @@ Additionally supported via the main module or [extension modules](docs/10-extens
 
 | Specification | Support |
 |---------------|---------|
+| [draft-ietf-jose-hpke-pq-pqt](https://datatracker.ietf.org/doc/draft-ietf-jose-hpke-pq-pqt/) (PQ HPKE) | JWE key encryption via [`github.com/jwx-go/hpkepq`](https://github.com/jwx-go/hpkepq): HPKE-8-KE, 9-KE, 10-KE, 12-KE, 13-KE (experimental) |
 | [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final) (ML-KEM) | JWE key encapsulation via [`github.com/jwx-go/mlkem`](https://github.com/jwx-go/mlkem): ML-KEM-768, ML-KEM-1024, AES key wrap variants (draft-ietf-jose-pqc-kem-05, superseded) |
 | [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final) (ML-DSA) | JWS signatures: native from Go 1.27 on, via [`github.com/jwx-go/mldsa`](https://github.com/jwx-go/mldsa) on Go 1.26 ([details](docs/10-extensions.md#which-implementation-you-get)) |
 

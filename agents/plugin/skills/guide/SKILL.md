@@ -332,6 +332,7 @@ ML-DSA note below.
 | Module | What it enables | When to use |
 |--------|-----------------|-------------|
 | `github.com/jwx-go/x448/v4` | X448 ECDH-ES, HPKE with DHKEM(X448), incl. HPKE-5-KE and HPKE-6-KE | Stronger ECDH than X25519 when required. |
+| `github.com/jwx-go/hpkepq/v4` | PQ and PQ/T hybrid HPKE key encryption (`hpkepq.HPKE9KE()`, also 8, 10, 12, 13) per draft-ietf-jose-hpke-pq-pqt-02 | **Experimental, draft-spec.** First choice for new post-quantum JWE. NEVER import with `reddy-pqchpke`. |
 | `github.com/jwx-go/mlkem/v4` | ML-KEM-768/1024 (post-quantum KEM) per draft-ietf-jose-pqc-kem-05 | **Experimental, superseded draft** (-06 removed JOSE). Post-quantum key encapsulation. |
 | `github.com/jwx-go/reddy-pqchpke/v4` | Hybrid PQ HPKE per draft-reddy-cose-jose-pqc-hybrid-hpke-11 | **Highly experimental, replaced draft.** Its `HPKE-10-KE` differs from `draft-ietf-jose-hpke-pq-pqt`. PQ + classical hybrid. |
 
@@ -355,7 +356,7 @@ ML-DSA note below.
 Default jwx supports the common RFC 7518 algorithms (RS*, PS*, ES*, HS*, EdDSA, A*GCM, RSA-OAEP-*, etc.) out of the
 box. Non-default algorithm modules must be added to `go.mod` and imported so their `init()` functions run. Use a named
 import when calling the module's algorithm constructors. A missing import commonly causes `algorithm not registered`
-errors for ES256K, Ed448, ML-DSA, ML-KEM, and X448. Tooling modules such as `jwkfetch`, `jwxfilter`, `jwxmigrate`, and
+errors for ES256K, Ed448, ML-DSA, ML-KEM, PQ HPKE, and X448. Tooling modules such as `jwkfetch`, `jwxfilter`, `jwxmigrate`, and
 `examples` are ordinary APIs or repositories, not algorithm registrars.
 
 ML-DSA is the one exception, and it depends on the toolchain. From Go 1.27 on, `crypto/mldsa` is in the standard library, so jwx registers `jwa.MLDSA44()`/`MLDSA65()`/`MLDSA87()` natively and no companion module or side-effect import is needed. On Go 1.26 the algorithms are not registered at all, and `github.com/jwx-go/mldsa/v4` is still required.
