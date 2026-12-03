@@ -117,16 +117,13 @@ while read -r name repo branch; do
 	# Use go.work to redirect jwx/v4 to the local checkout.
 	# This avoids modifying go.mod, which would show up in git diff
 	# and risk accidental commits.
-	cat > go.work <<GOWORK
-go $(go env GOVERSION | sed 's/^go//')
+	#
+	# `go work init` writes a "go" line new enough for both modules. Do not
+	# write the file by hand from `go env GOVERSION`: that reports the local
+	# default toolchain, which can be older than what jwx's go.mod requires.
+	rm -f go.work go.work.sum
 
-use (
-	.
-	$JWX_ROOT
-)
-GOWORK
-
-	if go test -race ./...; then
+	if go work init . "$JWX_ROOT" && go test -race ./...; then
 		results+=("PASS $name")
 	else
 		failures=$((failures + 1))
