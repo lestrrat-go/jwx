@@ -18,8 +18,8 @@ In v4, optional features are provided as standalone modules under [`github.com/j
 | Module | Capability | Key Package |
 |:-------|:-----------|:------------|
 | [`github.com/jwx-go/x448/v4`](https://github.com/jwx-go/x448) | X448 ECDH-ES, HPKE with DHKEM(X448) | [`github.com/cloudflare/circl/dh/x448`](https://pkg.go.dev/github.com/cloudflare/circl/dh/x448) |
-| [`github.com/jwx-go/mlkem/v4`](https://github.com/jwx-go/mlkem) | ML-KEM-768/1024 (with and without AES key wrap) per draft-ietf-jose-pqc-kem — **experimental, draft-spec** | [`crypto/mlkem`](https://pkg.go.dev/crypto/mlkem) (jwx requires Go 1.26) |
-| [`github.com/jwx-go/reddy-pqchpke/v4`](https://github.com/jwx-go/reddy-pqchpke) | Hybrid PQ HPKE (HPKE-10-KE, HPKE-11-KE) per draft-reddy-cose-jose-pqc-hybrid-hpke — **experimental, pre-WG-adoption** | [`github.com/cloudflare/circl/kem/xwing`](https://pkg.go.dev/github.com/cloudflare/circl/kem/xwing) |
+| [`github.com/jwx-go/mlkem/v4`](https://github.com/jwx-go/mlkem) | ML-KEM-768/1024 (with and without AES key wrap) per draft-ietf-jose-pqc-kem-05 — **experimental, superseded draft** | [`crypto/mlkem`](https://pkg.go.dev/crypto/mlkem) (jwx requires Go 1.26) |
+| [`github.com/jwx-go/reddy-pqchpke/v4`](https://github.com/jwx-go/reddy-pqchpke) | Hybrid PQ HPKE (HPKE-10-KE, HPKE-11-KE) per draft-reddy-cose-jose-pqc-hybrid-hpke-11 — **experimental, replaced draft** | [`github.com/cloudflare/circl/kem/xwing`](https://pkg.go.dev/github.com/cloudflare/circl/kem/xwing) |
 
 ### Tooling / Backends
 
@@ -940,9 +940,13 @@ Composite keys use the `AKP` key type, discriminated by the `alg` field. Support
 
 # ML-KEM
 
-ML-KEM is a post-quantum key encapsulation mechanism standardized in [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final). The module implements the JWE bindings from [`draft-ietf-jose-pqc-kem`](https://datatracker.ietf.org/doc/draft-ietf-jose-pqc-kem/) using the stdlib `crypto/mlkem` package — no third-party dependency.
+ML-KEM is a post-quantum key encapsulation mechanism standardized in [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final). The module implements the JWE bindings from [`draft-ietf-jose-pqc-kem-05`](https://datatracker.ietf.org/doc/html/draft-ietf-jose-pqc-kem-05) using the stdlib `crypto/mlkem` package — no third-party dependency.
 
-> **Experimental.** The draft is still in active IETF development. Once it is published as an RFC, ML-KEM support may fold into the main jwx module and this companion will be deprecated.
+> **Experimental, superseded draft.** -05 (December 2025) is the last revision that defines ML-KEM for JOSE.
+> Revision -06 covers only COSE, and the work continues as [`draft-ietf-cose-pqc-kem`](https://datatracker.ietf.org/doc/draft-ietf-cose-pqc-kem/).
+> The JOSE working group's current PQ draft, [`draft-ietf-jose-hpke-pq-pqt`](https://datatracker.ietf.org/doc/draft-ietf-jose-hpke-pq-pqt/), defines ML-KEM through HPKE.
+> It uses different algorithm names (`HPKE-12-KE`, `HPKE-13-KE`) and its messages are not compatible with the ones
+> this module produces. This module does not implement it.
 
 To use ML-KEM, import [`github.com/jwx-go/mlkem/v4`](https://github.com/jwx-go/mlkem) for its side effects. Keys use the `AKP` JWK key type.
 
@@ -967,15 +971,18 @@ decrypted, _ := jwe.Decrypt(encrypted, jwe.WithKey(jwxmlkem.MLKEM768(), dk))
 
 Supported algorithms: `ML-KEM-768`, `ML-KEM-1024` (direct), and `ML-KEM-768+A192KW`, `ML-KEM-1024+A256KW` (key wrap variants). Raw `*mlkem.EncapsulationKey*`/`*mlkem.DecapsulationKey*` values and `jwk.Key` values are both accepted via `jwe.WithKey`. See [`examples/mlkem_encrypt_decrypt_example_test.go`](https://github.com/jwx-go/examples/blob/v4/mlkem_encrypt_decrypt_example_test.go) for a runnable example.
 
-**JWK round-trip behavior:** `draft-ietf-jose-pqc-kem` defines the `priv` field as the 32-byte `d` seed only, while stdlib `crypto/mlkem` requires the full 64-byte `d || z` seed. This module stores `d` in `priv` and preserves the implicit-rejection value in a private `z` field so ML-KEM private JWKs round-trip back to the same stdlib seed. Legacy ML-KEM JWKs without `z` still import; on export, the module derives a deterministic fallback `z` from `d` and the ML-KEM parameter set so reconstructed keys remain stable across processes and restarts. See the [module README](https://github.com/jwx-go/mlkem) for details.
+**JWK round-trip behavior:** `draft-ietf-jose-pqc-kem-05` defines the `priv` field as the 32-byte `d` seed only, while stdlib `crypto/mlkem` requires the full 64-byte `d || z` seed. This module stores `d` in `priv` and preserves the implicit-rejection value in a private `z` field so ML-KEM private JWKs round-trip back to the same stdlib seed. Legacy ML-KEM JWKs without `z` still import; on export, the module derives a deterministic fallback `z` from `d` and the ML-KEM parameter set so reconstructed keys remain stable across processes and restarts. See the [module README](https://github.com/jwx-go/mlkem) for details.
 
 ---
 
 # Hybrid PQ HPKE (reddy-pqchpke)
 
-Hybrid post-quantum HPKE key encryption pairing X25519 with ML-KEM-768 via the [X-Wing KEM](https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/), SHAKE256 as the HPKE KDF, and AES-256-GCM or ChaCha20-Poly1305 as the AEAD. Tracks [`draft-reddy-cose-jose-pqc-hybrid-hpke`](https://datatracker.ietf.org/doc/draft-reddy-cose-jose-pqc-hybrid-hpke/).
+Hybrid post-quantum HPKE key encryption pairing X25519 with ML-KEM-768 via the [X-Wing KEM](https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/), SHAKE256 as the HPKE KDF, and AES-256-GCM or ChaCha20-Poly1305 as the AEAD. Implements [`draft-reddy-cose-jose-pqc-hybrid-hpke-11`](https://datatracker.ietf.org/doc/draft-reddy-cose-jose-pqc-hybrid-hpke/11/).
 
-> **Experimental, pre-WG-adoption.** This is an individual IETF submission, not a WG document. Algorithm identifiers, KDF info bytes, and key encodings may change without notice. Do not use for interoperable production traffic yet.
+> **Experimental, replaced draft.** This individual draft has expired and [`draft-ietf-jose-hpke-pq-pqt`](https://datatracker.ietf.org/doc/draft-ietf-jose-hpke-pq-pqt/)
+> replaced it. The two number the algorithms differently. The working group draft calls the X25519+ML-KEM-768,
+> AES-256-GCM suite `HPKE-9-KE`, uses `HPKE-10-KE` for ML-KEM-1024+P-384, and defines no `HPKE-11-KE`.
+> This module does not interoperate with implementations of the working group draft.
 
 To use hybrid PQ HPKE, import [`github.com/jwx-go/reddy-pqchpke/v4`](https://github.com/jwx-go/reddy-pqchpke) for its side effects. The module registers AKP key import/export and two key-encryption-mode HPKE algorithms:
 

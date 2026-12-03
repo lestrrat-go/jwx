@@ -332,8 +332,8 @@ ML-DSA note below.
 | Module | What it enables | When to use |
 |--------|-----------------|-------------|
 | `github.com/jwx-go/x448/v4` | X448 ECDH-ES, HPKE with DHKEM(X448), incl. HPKE-5-KE and HPKE-6-KE | Stronger ECDH than X25519 when required. |
-| `github.com/jwx-go/mlkem/v4` | ML-KEM-768/1024 (post-quantum KEM) per draft-ietf-jose-pqc-kem | **Experimental, draft-spec.** Post-quantum key encapsulation. |
-| `github.com/jwx-go/reddy-pqchpke/v4` | Hybrid PQ HPKE per draft-reddy-cose-jose-pqc-hybrid-hpke | **Highly experimental, pre-WG-adoption.** PQ + classical hybrid. |
+| `github.com/jwx-go/mlkem/v4` | ML-KEM-768/1024 (post-quantum KEM) per draft-ietf-jose-pqc-kem-05 | **Experimental, superseded draft** (-06 removed JOSE). Post-quantum key encapsulation. |
+| `github.com/jwx-go/reddy-pqchpke/v4` | Hybrid PQ HPKE per draft-reddy-cose-jose-pqc-hybrid-hpke-11 | **Highly experimental, replaced draft.** Its `HPKE-10-KE` differs from `draft-ietf-jose-hpke-pq-pqt`. PQ + classical hybrid. |
 
 ### Tooling and backends
 
