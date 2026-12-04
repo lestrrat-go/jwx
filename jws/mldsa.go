@@ -4,6 +4,7 @@ package jws
 
 import (
 	"bytes"
+	"crypto"
 	"crypto/mldsa"
 	"fmt"
 
@@ -121,10 +122,10 @@ func mldsaAKPFields(k jwk.Key, params mldsa.Parameters) ([]byte, error) {
 	return pubBytes, nil
 }
 
-// mldsaPrivateKeyFrom accepts either a raw crypto/mldsa private key or an AKP
-// jwk.Key holding one, and returns the private key for the expected parameter
-// set.
-func mldsaPrivateKeyFrom(key any, params mldsa.Parameters) (*mldsa.PrivateKey, error) {
+// mldsaPrivateKeyFrom accepts a raw crypto/mldsa private key, an AKP jwk.Key
+// holding one, or a crypto.Signer for an ML-DSA key, such as one held in a KMS,
+// and returns the private key for the expected parameter set.
+func mldsaPrivateKeyFrom(key any, params mldsa.Parameters) (crypto.Signer, error) {
 	switch k := key.(type) {
 	case *mldsa.PrivateKey:
 		if err := requireMLDSAParamsMatch(k.PublicKey().Parameters(), params); err != nil {
@@ -154,6 +155,15 @@ func mldsaPrivateKeyFrom(key any, params mldsa.Parameters) (*mldsa.PrivateKey, e
 			return nil, fmt.Errorf(`AKP key "pub" does not match the public key derived from "priv"`)
 		}
 		return sk, nil
+	case crypto.Signer:
+		pk, ok := k.Public().(*mldsa.PublicKey)
+		if !ok {
+			return nil, fmt.Errorf(`unsupported key type %T for ML-DSA signing`, key)
+		}
+		if err := requireMLDSAParamsMatch(pk.Parameters(), params); err != nil {
+			return nil, err
+		}
+		return k, nil
 	default:
 		return nil, fmt.Errorf(`unsupported key type %T for ML-DSA signing`, key)
 	}
