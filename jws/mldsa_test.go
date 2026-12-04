@@ -89,6 +89,30 @@ func TestMLDSASignVerifyJWK(t *testing.T) {
 	}
 }
 
+// TestMLDSASignCryptoSigner covers an ML-DSA key that is reachable only
+// through crypto.Signer, such as one held in a KMS. Its parameter set comes
+// from Public and must match the algorithm, as for a raw key.
+func TestMLDSASignCryptoSigner(t *testing.T) {
+	t.Parallel()
+
+	payload := []byte("Hello, post-quantum world!")
+
+	sk, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	require.NoError(t, err)
+	signer := &dummyCryptoSigner{raw: sk}
+
+	signed, err := jws.Sign(payload, jws.WithKey(jwa.MLDSA65(), signer))
+	require.NoError(t, err)
+
+	verified, err := jws.Verify(signed, jws.WithKey(jwa.MLDSA65(), sk.PublicKey()))
+	require.NoError(t, err)
+	require.Equal(t, payload, verified)
+
+	_, err = jws.Sign(payload, jws.WithKey(jwa.MLDSA44(), signer))
+	require.Error(t, err)
+	require.ErrorContains(t, err, "parameter set mismatch")
+}
+
 func TestMLDSAProtectedHeaderCarriesAlg(t *testing.T) {
 	t.Parallel()
 
