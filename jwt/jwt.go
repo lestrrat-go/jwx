@@ -170,6 +170,11 @@ func ParseString(s string, options ...ParseOption) (Token, error) {
 // inside a JSON string value); for byte-for-byte `jws.Verify` header
 // validation, call `jws.Verify` directly. The signature is always verified, so
 // any residual difference is a parser-strictness nuance, not a security bypass.
+//
+// For repeated `jwt.Parse` calls with `jwt.WithKey`, export a [jwk.Key] once with [jwk.Export] and
+// reuse the raw key to avoid repeated conversion during verification. A raw key carries no JWK
+// metadata; select and validate the key and algorithm yourself, and replace the raw key when keys
+// rotate.
 func Parse(s []byte, options ...ParseOption) (Token, error) {
 	tok, err := parseBytes(s, options...)
 	if err != nil {

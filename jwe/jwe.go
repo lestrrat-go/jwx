@@ -288,6 +288,10 @@ func (b *recipientBuilder) Build(r Recipient, cek []byte, calg jwa.ContentEncryp
 //
 // Look for options that return `jwe.EncryptOption` or `jwe.EncryptDecryptOption`
 // for a complete list of options that can be passed to this function.
+//
+// For repeated `jwe.Encrypt` calls with built-in algorithms, export a [jwk.Key] once with [jwk.Export]
+// and reuse the raw key to avoid repeated conversion. A raw key carries no JWK metadata: check the
+// algorithm and set any required `kid` header yourself, and replace the raw key when keys rotate.
 func Encrypt(payload []byte, options ...EncryptOption) ([]byte, error) {
 	ec := encryptContextPool.Get()
 	defer encryptContextPool.Put(ec)
@@ -1215,6 +1219,10 @@ func (ec *encryptContext) EncryptMessage(payload []byte, cek []byte) ([]byte, er
 // production password-derived key material). Both options accept a
 // `Settings()` global or a per-call value the same way
 // `WithMaxDecompressBufferSize` does.
+//
+// For repeated `jwe.Decrypt` calls with built-in algorithms, export a [jwk.Key] once with [jwk.Export]
+// and reuse the raw key to avoid repeated conversion. A raw key carries no JWK metadata; select and
+// validate the key and algorithm yourself, and replace the raw key when keys rotate.
 func Decrypt(buf []byte, options ...DecryptOption) ([]byte, error) {
 	dc := decryptContextPool.Get()
 	defer decryptContextPool.Put(dc)

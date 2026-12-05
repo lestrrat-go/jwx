@@ -332,6 +332,10 @@ source: [examples/jwt_builder_example_test.go](https://github.com/jwx-go/example
 
 ## Parse and Verify a JWT (with single key)
 
+For repeated `jwt.Parse` calls with `jwt.WithKey`, export a `jwk.Key` once with `jwk.Export` and reuse the raw
+key to avoid repeated conversion during verification. A raw key carries no JWK metadata; select and validate
+the key and algorithm yourself, and replace the raw key when keys rotate.
+
 To parse a JWT _and_ verify that its content matches the signature as described in the JWS message, you need to add some options when calling the [`jwt.Parse()`](https://pkg.go.dev/github.com/lestrrat-go/jwx/v4/jwt#Parse) function.
 
 <!-- INCLUDE(examples/jwt_parse_with_key_example_test.go) -->

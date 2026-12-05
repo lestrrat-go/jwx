@@ -140,6 +140,10 @@ func validateKeyBeforeUse(key any) error {
 // for a complete list of options that can be passed to this function.
 //
 // You can use `errors.Is` with `jws.SignError()` to check if an error is from this function.
+//
+// For repeated `jws.Sign` calls with built-in algorithms, export a [jwk.Key] once with [jwk.Export]
+// and reuse the raw key to avoid repeated conversion. A raw key carries no JWK metadata: check the
+// algorithm and set any required `kid` header yourself, and replace the raw key when keys rotate.
 func Sign(payload []byte, options ...SignOption) ([]byte, error) {
 	sc := signContextPool.Get()
 	defer signContextPool.Put(sc)
@@ -271,6 +275,10 @@ func Sign(payload []byte, options ...SignOption) ([]byte, error) {
 // staticKeyProvider and keySetProvider do not consult ctx inside
 // FetchKeys themselves (their backing data is already in memory) — see
 // the [WithContext] godoc for the full per-layer breakdown.
+//
+// For repeated `jws.Verify` calls with built-in algorithms, export a [jwk.Key] once with [jwk.Export]
+// and reuse the raw key to avoid repeated conversion. A raw key carries no JWK metadata; select and
+// validate the key and algorithm yourself, and replace the raw key when keys rotate.
 func Verify(buf []byte, options ...VerifyOption) ([]byte, error) {
 	vc := verifyContextPool.Get()
 	defer verifyContextPool.Put(vc)

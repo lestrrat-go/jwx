@@ -920,19 +920,19 @@ key.Set(`my-custom-field`, `unbelievable-value`)
 
 ## Converting a jwk.Key to a raw key
 
-As discussed in [Terminology](#terminology), this package calls the "original" keys (e.g. `rsa.PublicKey`, `ecdsa.PrivateKey`, etc.) "raw" keys. To obtain a raw key from a  [`jwk.Key`](https://pkg.go.dev/github.com/lestrrat-go/jwx/v4/jwk#Key) object, use the [`Raw()`](https://github.com/github.com/lestrrat-go/jwx/v4/jwk#Raw) method.
+Use [`jwk.Export`](https://pkg.go.dev/github.com/lestrrat-go/jwx/v4/jwk#Export) to convert a `jwk.Key` to a
+raw key. Specify the expected Go type, such as `*rsa.PrivateKey`, or use `any` to accept the exported type.
+Check the returned error before using the key.
 
 ```go
-key, _ := jwk.ParseKey(src)
-
-var raw interface{}
-if err := key.Raw(&raw); err != nil {
-  ...
+raw, err := jwk.Export[any](key)
+if err != nil {
+  // Handle the export error.
 }
 ```
 
-In the above example, `raw` contains whatever the [`jwk.Key`](https://pkg.go.dev/github.com/lestrrat-go/jwx/v4/jwk#Key) represents.
-If `key` represents an RSA key, it will contain either a `rsa.PublicKey` or `rsa.PrivateKey`. If it represents an ECDSA key, an `ecdsa.PublicKey`, or `ecdsa.PrivateKey`, etc.
+An RSA key exports as `*rsa.PublicKey` or `*rsa.PrivateKey`; an ECDSA key exports as `*ecdsa.PublicKey` or
+`*ecdsa.PrivateKey`.
 
 If the only operation that you are performing is to grab the raw key out of a JSON JWK, use [`jwk.ParseRawKey`](https://pkg.go.dev/github.com/lestrrat-go/jwx/v4/jwk#ParseRawKey)
 
