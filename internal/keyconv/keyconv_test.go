@@ -51,6 +51,8 @@ func TestKeyconv(t *testing.T) {
 		t.Run("PublicKey", func(t *testing.T) {
 			pubkey := &key.PublicKey
 			jwkKey, _ := jwk.Import[jwk.Key](pubkey)
+			privateJWK, err := jwk.Import[jwk.Key](key)
+			require.NoError(t, err)
 			testcases := []struct {
 				Src   any
 				Error bool
@@ -58,6 +60,9 @@ func TestKeyconv(t *testing.T) {
 				{Src: pubkey},
 				{Src: *pubkey},
 				{Src: jwkKey},
+				{Src: key, Error: false},
+				{Src: *key, Error: false},
+				{Src: privateJWK, Error: false},
 				{Src: struct{}{}, Error: true},
 			}
 
@@ -105,6 +110,8 @@ func TestKeyconv(t *testing.T) {
 		t.Run("PublicKey", func(t *testing.T) {
 			pubkey := &key.PublicKey
 			jwkKey, _ := jwk.Import[jwk.Key](pubkey)
+			privateJWK, err := jwk.Import[jwk.Key](key)
+			require.NoError(t, err)
 			testcases := []struct {
 				Src   any
 				Error bool
@@ -112,6 +119,9 @@ func TestKeyconv(t *testing.T) {
 				{Src: pubkey},
 				{Src: *pubkey},
 				{Src: jwkKey},
+				{Src: key, Error: false},
+				{Src: *key, Error: false},
+				{Src: privateJWK, Error: false},
 				{Src: struct{}{}, Error: true},
 			}
 

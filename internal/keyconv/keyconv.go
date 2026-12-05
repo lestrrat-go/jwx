@@ -46,31 +46,18 @@ func KeyAs[T any](src any) (T, error) {
 // RSAPublicKey extracts an *rsa.PublicKey from src.
 // src may be rsa.PublicKey, *rsa.PublicKey, rsa.PrivateKey, *rsa.PrivateKey, or jwk.Key.
 func RSAPublicKey(src any) (*rsa.PublicKey, error) {
-	if jwkKey, ok := src.(jwk.Key); ok {
-		pk, err := jwk.PublicRawKeyOf(jwkKey)
-		if err != nil {
-			return nil, fmt.Errorf(`keyconv: failed to produce public key from %T: %w`, src, err)
-		}
-		src = pk
-	}
-
-	switch src := src.(type) {
-	case rsa.PrivateKey:
-		return &src.PublicKey, nil
-	case *rsa.PrivateKey:
-		return &src.PublicKey, nil
-	case rsa.PublicKey:
-		return &src, nil
-	case *rsa.PublicKey:
-		return src, nil
-	default:
-		return nil, fmt.Errorf(`keyconv: expected rsa.PublicKey/rsa.PrivateKey or *rsa.PublicKey/*rsa.PrivateKey, got %T`, src)
-	}
+	return publicKey(src, func(k *rsa.PrivateKey) *rsa.PublicKey { return &k.PublicKey },
+		"rsa.PublicKey/rsa.PrivateKey or *rsa.PublicKey/*rsa.PrivateKey")
 }
 
 // ECDSAPublicKey extracts an *ecdsa.PublicKey from src.
 // src may be ecdsa.PublicKey, *ecdsa.PublicKey, ecdsa.PrivateKey, *ecdsa.PrivateKey, or jwk.Key.
 func ECDSAPublicKey(src any) (*ecdsa.PublicKey, error) {
+	return publicKey(src, func(k *ecdsa.PrivateKey) *ecdsa.PublicKey { return &k.PublicKey },
+		"ecdsa.PublicKey/ecdsa.PrivateKey or *ecdsa.PublicKey/*ecdsa.PrivateKey")
+}
+
+func publicKey[P, K any](src any, public func(*K) *P, expected string) (*P, error) {
 	if jwkKey, ok := src.(jwk.Key); ok {
 		pk, err := jwk.PublicRawKeyOf(jwkKey)
 		if err != nil {
@@ -80,16 +67,16 @@ func ECDSAPublicKey(src any) (*ecdsa.PublicKey, error) {
 	}
 
 	switch src := src.(type) {
-	case ecdsa.PrivateKey:
-		return &src.PublicKey, nil
-	case *ecdsa.PrivateKey:
-		return &src.PublicKey, nil
-	case ecdsa.PublicKey:
+	case K:
+		return public(&src), nil
+	case *K:
+		return public(src), nil
+	case P:
 		return &src, nil
-	case *ecdsa.PublicKey:
+	case *P:
 		return src, nil
 	default:
-		return nil, fmt.Errorf(`keyconv: expected ecdsa.PublicKey/ecdsa.PrivateKey or *ecdsa.PublicKey/*ecdsa.PrivateKey, got %T`, src)
+		return nil, fmt.Errorf(`keyconv: expected %s, got %T`, expected, src)
 	}
 }
 
