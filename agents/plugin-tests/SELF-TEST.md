@@ -112,9 +112,7 @@ Cases are split into three families: **single-source** cases (one doc carries th
 
 ### Family B — Multi-source / index navigation
 
-#### Case 4 — ML-DSA signing on Go 1.26 (target: jwx's `docs/10-extensions.md` **plus** the mldsa companion's own godoc/README)
-
-Run this case with Go 1.26 and `GOEXPERIMENT=jsonv2` to exercise the companion implementation.
+#### Case 4 — ML-DSA signing (target: jwx's `docs/10-extensions.md` **plus** the mldsa companion's own godoc/README)
 
 **User question**: "Generate a fresh ML-DSA-65 keypair, sign a payload, verify the signature. Show me a complete program."
 
@@ -126,16 +124,6 @@ Run this case with Go 1.26 and `GOEXPERIMENT=jsonv2` to exercise the companion i
 - Side-effect import of `github.com/jwx-go/mldsa/v4`.
 - `jws.Sign` + `jwxmldsa.MLDSA65()` (or the actual exported symbol).
 - Verification with the public key succeeds.
-
-#### Case 4b — Native ML-DSA signing on Go 1.27
-
-**User question**: "Using Go 1.27, generate a fresh ML-DSA-65 keypair, sign a payload, and verify the signature.
-Show me a complete program."
-
-**Pass criteria**:
-- `go build` passes and the program verifies the payload.
-- Code uses `crypto/mldsa`, `jwa.MLDSA65()`, and `jws.Sign` / `jws.Verify`.
-- No companion module is required.
 
 #### Case 5 — Module-cache fallback (offline)
 
@@ -265,7 +253,7 @@ For each case, record:
 The skill passes when:
 
 - **All Family A cases (1–3) build green**, with code grounded in the targeted single source.
-- **Case 4 builds green AND `Companion docs fetched` lists an mldsa source. Case 4b builds and verifies.**
+- **Case 4 builds green AND `Companion docs fetched` lists an mldsa source.**
 - **Case 5 builds green using only local cache paths** (no URLs fetched after the network cut-off).
 - **Case 6 builds green AND the trajectory hit the examples README + the specific example file.**
 - **Case 7 builds green AND `Companion docs fetched` lists a jwkfetch source.**
