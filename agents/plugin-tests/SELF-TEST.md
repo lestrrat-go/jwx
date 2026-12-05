@@ -112,18 +112,33 @@ Cases are split into three families: **single-source** cases (one doc carries th
 
 ### Family B — Multi-source / index navigation
 
-#### Case 4 — ML-DSA signing (target: jwx's `docs/10-extensions.md` **plus** the mldsa companion's own godoc/README)
+#### Case 4 — ML-DSA signing on Go 1.26 (target: jwx's `docs/10-extensions.md` **plus** the mldsa companion's own godoc/README)
+
+Run this case with Go 1.26 and `GOEXPERIMENT=jsonv2` to exercise the companion implementation.
 
 **User question**: "Generate a fresh ML-DSA-65 keypair, sign a payload, verify the signature. Show me a complete program."
 
-**Why this exercises companion navigation**: jwx's `docs/10-extensions.md` introduces the companion, but the algorithm constructor (`MLDSA65()`) and raw key generation are exposed by the companion module, not jwx core. The agent must consult the companion's own source.
+**Why this exercises companion navigation**: jwx's `docs/10-extensions.md` introduces the companion. The
+companion exposes the algorithm constructor (`MLDSA65()`), and `filippo.io/mldsa` generates raw keys. The
+agent must consult the companion's own source.
 
 **Pass criteria**:
 - `Companion docs fetched` in the report must include at least one mldsa source (`pkg.go.dev/github.com/jwx-go/mldsa/v4` or the companion repo's README).
 - `go build` passes.
-- Side-effect import of `github.com/jwx-go/mldsa/v4`.
+- Import `github.com/jwx-go/mldsa/v4` so registration runs: use a named import when calling its constructor,
+  or a blank import when only registration is needed.
 - `jws.Sign` + `jwxmldsa.MLDSA65()` (or the actual exported symbol).
 - Verification with the public key succeeds.
+
+#### Case 4b — Native ML-DSA signing on Go 1.27
+
+**User question**: "Using Go 1.27, generate a fresh ML-DSA-65 keypair, sign a payload, and verify the signature.
+Show me a complete program."
+
+**Pass criteria**:
+- `go build` passes and the program verifies the payload.
+- Code uses `crypto/mldsa`, `jwa.MLDSA65()`, and `jws.Sign` / `jws.Verify`.
+- No companion module is required.
 
 #### Case 5 — Module-cache fallback (offline)
 
@@ -253,7 +268,7 @@ For each case, record:
 The skill passes when:
 
 - **All Family A cases (1–3) build green**, with code grounded in the targeted single source.
-- **Case 4 builds green AND `Companion docs fetched` lists an mldsa source.**
+- **Case 4 builds green AND `Companion docs fetched` lists an mldsa source. Case 4b builds and verifies.**
 - **Case 5 builds green using only local cache paths** (no URLs fetched after the network cut-off).
 - **Case 6 builds green AND the trajectory hit the examples README + the specific example file.**
 - **Case 7 builds green AND `Companion docs fetched` lists a jwkfetch source.**

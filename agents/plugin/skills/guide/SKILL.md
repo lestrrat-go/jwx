@@ -60,6 +60,7 @@ Sub-package map:
 7. **HMAC keys are `[]byte`, not `string`.** Pass `[]byte("secret")`, or better, a `jwk.Key` imported from those bytes.
 8. **`jwk.Import` and `jwk.Export` require explicit type parameters.** `jwk.Import[jwk.Key](raw)`, `jwk.Export[*rsa.PublicKey](key)`. Their type argument is not inferable from the call, so bare `jwk.Import(raw)` does **not** compile.
 9. **`jwk.ParseKey` is not generic.** `jwk.ParseKey(data)` returns `(jwk.Key, error)`. Use `jwk.ParseKeyAs[jwk.RSAPublicKey](data)` when a concrete JWK type is required.
+10. **Before writing code with a companion or non-default algorithm, read the companion and key-package docs.** Never guess API names.
 
 ## Verifying a JWT (the 90% case)
 
@@ -354,6 +355,9 @@ mlkem draft removed JOSE. See [extensions](../../../../docs/10-extensions.md#pos
 - Each companion's godoc: `https://pkg.go.dev/github.com/jwx-go/<name>/v4`
 
 ### What to do when the user asks about post-quantum or non-default algorithms
+
+Before writing code that uses a companion algorithm, consult the companion module's own documentation and the
+documentation for its underlying key package. Verify key generation and algorithm constructors there.
 
 Default jwx supports the common RFC 7518 algorithms (RS*, PS*, ES*, HS*, EdDSA, A*GCM, RSA-OAEP-*, etc.) out of the
 box. Non-default algorithm modules must be added to `go.mod` and imported so their `init()` functions run. Use a named
