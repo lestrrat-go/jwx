@@ -5,17 +5,12 @@ v4 has many incompatibilities with v3. To see the full list of differences betwe
 v3 and v4, please read the [Changes-v4.md file](./Changes-v4.md). Coding Agents should read [MIGRATION-v4.md](./MIGRATION-v4.md)
 
 v4.7.2 UNRELEASED
-  * [jws] Updated dsig to v1.5.0. On Go 1.27, `jwsbb.Sign`,
-    `SignWithOpts`, `Verify`, and `VerifyWithOpts` accept an opaque
-    `crypto.Signer` with an ML-DSA public key. Default signing passes a
-    non-nil, empty `*mldsa.Options` to the signer. `jws.Verify` still rejects
-    opaque ML-DSA signers. The update also changes
-    dsig's RSA, ECDSA, and EdDSA signer public-key checks and some errors
-    returned through jwx; jwx checks key types before reaching many of them.
-  * [jws] `jws.Sign` now accepts a `crypto.Signer` for ML-DSA, as it already
-    does for RSA, ECDSA, and EdDSA, so a key held in a KMS or HSM can sign.
-    Its `Public` method must return an `*mldsa.PublicKey` of the algorithm's
-    parameter set.
+  * [jws] On Go 1.27, `jws.Sign`, `jws.Verify`, and the `jwsbb` sign and
+    verify functions accept an opaque `crypto.Signer` for ML-DSA. Its
+    `Public` method must return an `*mldsa.PublicKey` matching the algorithm.
+    Default signing passes a non-nil, empty `*mldsa.Options` to the signer.
+    The dsig v1.5.0 update also changes RSA, ECDSA, and EdDSA signer checks
+    and some errors returned through jwx.
 
 v4.7.1 3 December 2026
   * [jwe][jwt] A `jwe.WithKey` option that carries
