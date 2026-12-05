@@ -170,9 +170,11 @@ func (w *withKey) CloneProtected() (SignOption, Headers, error) {
 //
 // A `crypto.Signer` is used when the private part of a key is
 // kept in an inaccessible location, such as hardware.
-// `crypto.Signer` is currently supported for RSA, ECDSA, and EdDSA
+// `crypto.Signer` is currently supported for RSA, ECDSA, EdDSA, and ML-DSA
 // family of algorithms. You may consider using `github.com/jwx-go/crypto-signer`
 // if you would like to use keys stored in GCP/AWS KMS services.
+// For ML-DSA, `Public()` must return an `*mldsa.PublicKey` with the parameter
+// set matching the algorithm. Verification uses that public key.
 //
 // A malformed (wrong-length) ed25519.PrivateKey/PublicKey causes
 // `jws.Sign()`/`jws.Verify()` to return an error rather than panicking.
