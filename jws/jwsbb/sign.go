@@ -61,9 +61,11 @@ func SignWithOpts(key any, alg string, payload []byte, opts crypto.SignerOpts, r
 	case dsig.HMAC:
 		return dispatchHMACSign(key, dsigAlg, payload)
 	case dsig.RSA:
-		return dispatchRSASign(key, dsigAlg, payload, rr)
+		return dispatchAsymmetricSign[*rsa.PublicKey, *rsa.PrivateKey](key, dsigAlg, payload, rr, "*rsa.PrivateKey")
 	case dsig.ECDSA:
-		return dispatchECDSASign(key, dsigAlg, payload, rr)
+		// RFC 7518 curve binding is opt-in at the jws layer via WithStrictECDSA.
+		// This raw building block has always allowed mismatched curves.
+		return dispatchAsymmetricSign[*ecdsa.PublicKey, *ecdsa.PrivateKey](key, dsigAlg, payload, rr, "*ecdsa.PrivateKey")
 	case dsig.EdDSAFamily:
 		return dispatchEdDSASign(key, alg, dsigAlg, payload, rr)
 	case dsig.Custom, dsig.MLDSAFamily:
@@ -82,57 +84,20 @@ func dispatchHMACSign(key any, dsigAlg string, payload []byte) ([]byte, error) {
 	return dsig.Sign(hmackey, dsigAlg, payload, nil)
 }
 
-func dispatchRSASign(key any, dsigAlg string, payload []byte, rr io.Reader) ([]byte, error) {
-	// A malformed ed25519 key (value or pointer) satisfies crypto.Signer but
-	// panics in Public(). Reject it before the crypto.Signer probe below, which
-	// a cross-family caller (ed25519 key + RSA alg) could otherwise reach.
+func dispatchAsymmetricSign[P, K any](key any, dsigAlg string, payload []byte, rr io.Reader, required string) ([]byte, error) {
+	// Reject malformed Ed25519 keys before crypto.Signer.Public can panic.
 	if err := validateEd25519KeyShape(key); err != nil {
 		return nil, fmt.Errorf(`jwsbb.Sign: %w`, err)
 	}
-
-	// Try crypto.Signer first (dsig can handle it directly)
 	if signer, ok := key.(crypto.Signer); ok {
-		// Verify it's an RSA key
-		if _, ok := signer.Public().(*rsa.PublicKey); ok {
+		if _, ok := signer.Public().(P); ok {
 			return dsig.Sign(signer, dsigAlg, payload, rr)
 		}
 	}
-
-	// Fall back to concrete key types
-	privkey, err := keyconv.KeyAs[*rsa.PrivateKey](key)
+	privkey, err := keyconv.KeyAs[K](key)
 	if err != nil {
-		return nil, fmt.Errorf(`jwsbb.Sign: invalid key type %T. *rsa.PrivateKey is required: %w`, key, err)
+		return nil, fmt.Errorf(`jwsbb.Sign: invalid key type %T. %s is required: %w`, key, required, err)
 	}
-
-	return dsig.Sign(privkey, dsigAlg, payload, rr)
-}
-
-// dispatchECDSASign does not enforce the RFC 7518 Section 3.4 binding
-// between an ES* algorithm and its curve. That check lives one layer up, in
-// jws, behind jws.WithStrictECDSA, because it is opt-in: signing a P-521 key
-// under ES256 is non-conformant but has always been allowed here, and jwsbb
-// is the raw building-block layer where the caller owns that decision.
-func dispatchECDSASign(key any, dsigAlg string, payload []byte, rr io.Reader) ([]byte, error) {
-	// See dispatchRSASign: reject malformed ed25519 keys before the
-	// crypto.Signer probe to avoid a cross-family Public() panic.
-	if err := validateEd25519KeyShape(key); err != nil {
-		return nil, fmt.Errorf(`jwsbb.Sign: %w`, err)
-	}
-
-	// Try crypto.Signer first (dsig can handle it directly)
-	if signer, ok := key.(crypto.Signer); ok {
-		// Verify it's an ECDSA key
-		if _, ok := signer.Public().(*ecdsa.PublicKey); ok {
-			return dsig.Sign(signer, dsigAlg, payload, rr)
-		}
-	}
-
-	// Fall back to concrete key types
-	privkey, err := keyconv.KeyAs[*ecdsa.PrivateKey](key)
-	if err != nil {
-		return nil, fmt.Errorf(`jwsbb.Sign: invalid key type %T. *ecdsa.PrivateKey is required: %w`, key, err)
-	}
-
 	return dsig.Sign(privkey, dsigAlg, payload, rr)
 }
 
