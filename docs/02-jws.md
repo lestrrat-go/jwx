@@ -179,6 +179,10 @@ source: [examples/jws_use_jws_header_example_test.go](https://github.com/jwx-go/
 
 # Signing
 
+For repeated `jws.Sign` calls with built-in algorithms, export a `jwk.Key` once with `jwk.Export` and reuse
+the raw key to avoid repeated conversion. A raw key carries no JWK metadata: check the algorithm and set any
+required `kid` header yourself, and replace the raw key when keys rotate.
+
 ## Generating a JWS message in compact serialization format
 
 To sign an arbitrary payload as a JWS message in compact serialization format, use `jwt.Sign()`.
@@ -372,6 +376,10 @@ If you want to use cloud KMSes such as AWS KMS to sign and verify payloads, look
 Event if you cannot find an implementation that you are looking for in the above repository, any other implementation that implements `crypto.Signer` should work.
 
 # Verifying
+
+For repeated `jws.Verify` calls with built-in algorithms, export a `jwk.Key` once with `jwk.Export` and reuse
+the raw key to avoid repeated conversion. A raw key carries no JWK metadata; select and validate the key and
+algorithm yourself, and replace the raw key when keys rotate.
 
 ## Verification using a single key
 

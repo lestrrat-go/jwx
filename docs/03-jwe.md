@@ -107,6 +107,10 @@ source: [examples/jwe_parsefs_example_test.go](https://github.com/jwx-go/example
 
 # Encrypting
 
+For repeated `jwe.Encrypt` calls with built-in algorithms, export a `jwk.Key` once with `jwk.Export` and reuse
+the raw key to avoid repeated conversion. A raw key carries no JWK metadata: check the algorithm and set any
+required `kid` header yourself, and replace the raw key when keys rotate.
+
 ## Generating a JWE message in compact serialization format
 
 To encrypt an arbitrary payload as a JWE message in compact serialization format, use `jwe.Encrypt()`.
@@ -345,6 +349,10 @@ source: [examples/jwe_encrypt_with_headers_example_test.go](https://github.com/j
 <!-- END INCLUDE -->
 
 # Decrypting
+
+For repeated `jwe.Decrypt` calls with built-in algorithms, export a `jwk.Key` once with `jwk.Export` and reuse
+the raw key to avoid repeated conversion. A raw key carries no JWK metadata; select and validate the key and
+algorithm yourself, and replace the raw key when keys rotate.
 
 ## Decrypting using a single key
 
