@@ -1,5 +1,9 @@
 # v4 Design: Post-Quantum Composite Signatures
 
+> This proposal differs from the original implementation: compsig v4.0.0 encoded `M'` as unpadded base64url before
+> signing. For current algorithms and migration guidance, see the
+> [extension guide](../10-extensions.md#composite-signatures-compsig).
+
 ## Motivation
 
 [draft-ietf-jose-pq-composite-sigs](https://datatracker.ietf.org/doc/draft-ietf-jose-pq-composite-sigs/) defines six composite signature algorithms that pair ML-DSA (FIPS 204) with a traditional signature scheme (ECDSA P-256/P-384, Ed25519, or Ed448). Composite signing provides defense-in-depth during the PQ transition: both component signatures must verify, so a failure in either the post-quantum or the traditional component does not invalidate a signature on its own.

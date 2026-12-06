@@ -915,26 +915,213 @@ source: [examples/jwe_encrypt_hpke6_example_test.go](https://github.com/jwx-go/e
 
 # Composite Signatures (compsig)
 
-Composite signatures pair ML-DSA (FIPS 204) with a traditional signature scheme; both component signatures must verify for the composite to be accepted. This provides defense-in-depth during the transition to post-quantum cryptography — the signature remains secure as long as either component is unbroken. The module tracks [`draft-ietf-jose-pq-composite-sigs`](https://datatracker.ietf.org/doc/draft-ietf-jose-pq-composite-sigs/).
+Composite signatures pair ML-DSA (FIPS 204) with a traditional signature scheme. Both component signatures must
+verify. compsig v4.1.0 implements [draft-ietf-jose-pq-composite-sigs-07](https://datatracker.ietf.org/doc/html/draft-ietf-jose-pq-composite-sigs-07).
 
-> **Experimental.** Algorithm identifiers, JWK encoding, and on-wire formats may change until the draft reaches WG Last Call.
+> **Experimental.** Algorithm identifiers, JWK encoding, and on-wire formats may change as the draft evolves.
 
-To use compsig, import [`github.com/jwx-go/compsig/v4`](https://github.com/jwx-go/compsig) for its side effects. The import transitively pulls in the `mldsa` and `ed448` modules, so pure ML-DSA-44/65/87 and Ed448 are also registered.
+Import [`github.com/jwx-go/compsig/v4`](https://github.com/jwx-go/compsig) to register the composite algorithms.
+It also registers pure ML-DSA-44/65/87 and Ed448 through its dependencies.
 
+Composite keys use the `AKP` JWK type, with the algorithm in `alg`. The seven algorithms are `ML-DSA-44-ES256`,
+`ML-DSA-65-ES256`, `ML-DSA-65-ES384`, `ML-DSA-87-ES384`, `ML-DSA-44-Ed25519`, `ML-DSA-65-Ed25519`, and
+`ML-DSA-87-Ed448`. The last two are deprecated and absent from draft-07; they may be removed in a future major release.
+
+<!-- INCLUDE(examples/compsig_sign_verify_example_test.go) -->
 ```go
+package examples_test
+
 import (
-    compsig "github.com/jwx-go/compsig/v4"
-    "github.com/lestrrat-go/jwx/v4/jws"
+  "fmt"
+
+  "github.com/lestrrat-go/jwx/v4/jws"
+
+  // Importing compsig registers seven post-quantum composite signature
+  // algorithms with jwx. Each pairs ML-DSA (FIPS 204) with a traditional
+  // signature scheme — ECDSA, Ed25519, or Ed448 — and a JWS verifies
+  // only when both component signatures verify.
+  compsig "github.com/jwx-go/compsig/v4"
 )
 
-sk, _ := compsig.GenerateKey(compsig.MLDSA65ES256())
-pub := sk.Public()
+func Example_compsig_sign_verify() {
+  // Composite signatures are defined by draft-ietf-jose-pq-composite-sigs.
+  // The motivation is hybrid security: an attacker would need to break
+  // BOTH the post-quantum and the traditional component to forge a
+  // signature, so the scheme remains secure as long as either family
+  // stays unbroken.
+  //
+  // The seven registered algorithms are:
+  //   - MLDSA44ES256()    — ML-DSA-44 + ECDSA P-256 / SHA-256
+  //   - MLDSA65ES256()    — ML-DSA-65 + ECDSA P-256 / SHA-256
+  //   - MLDSA65ES384()    — ML-DSA-65 + ECDSA P-384 / SHA-384
+  //   - MLDSA87ES384()    — ML-DSA-87 + ECDSA P-384 / SHA-384
+  //   - MLDSA44Ed25519()  — ML-DSA-44 + Ed25519
+  //   - MLDSA65Ed25519()  — ML-DSA-65 + Ed25519 (deprecated)
+  //   - MLDSA87Ed448()    — ML-DSA-87 + Ed448 (deprecated)
+  //
+  // The JWK key type is "AKP" (Algorithm Key Pair), which carries the
+  // concatenated component public keys and a 32-byte seed for the
+  // private key plus the traditional private key. The "alg" field is REQUIRED on AKP keys because the
+  // key type alone does not determine which composite variant to use.
 
-signed, _ := jws.Sign(payload, jws.WithKey(compsig.MLDSA65ES256(), sk))
-verified, _ := jws.Verify(signed, jws.WithKey(compsig.MLDSA65ES256(), pub))
+  alg := compsig.MLDSA65ES256()
+
+  // Generate a composite key pair. compsig.GenerateKey internally
+  // generates both the ML-DSA-65 component (via filippo.io/mldsa) and
+  // the ECDSA P-256 component (via stdlib crypto/ecdsa) and bundles
+  // them into a single PrivateKey.
+  sk, err := compsig.GenerateKey(alg)
+  if err != nil {
+    fmt.Printf("failed to generate composite key: %s\n", err)
+    return
+  }
+
+  payload := []byte("Hello, hybrid post-quantum world!")
+
+  // Sign with the composite private key. compsig's init() registers a
+  // jws.Signer that, for each Sign call:
+  //   1. Computes raw M' = Prefix || Label || 0x00 || PH(M)
+  //   2. Signs M' with the ML-DSA component
+  //   3. Signs M' with the traditional component (ECDSA-DER, not r||s)
+  //   4. Concatenates the two signatures (ML-DSA first, fixed-size).
+  // Releases through v4.0.6 signed base64url(M') instead, so signatures
+  // from those releases require an explicit legacy verification opt-in.
+  signed, err := jws.Sign(payload, jws.WithKey(alg, sk))
+  if err != nil {
+    fmt.Printf("failed to sign payload: %s\n", err)
+    return
+  }
+
+  // Verify with the public key. Verification splits the composite
+  // signature at the known ML-DSA boundary and checks each component
+  // against M'. Both must verify; either failure rejects the signature.
+  verified, err := jws.Verify(signed, jws.WithKey(alg, sk.Public()))
+  if err != nil {
+    fmt.Printf("failed to verify signature: %s\n", err)
+    return
+  }
+
+  fmt.Printf("%s\n", verified)
+  // OUTPUT:
+  // Hello, hybrid post-quantum world!
+}
 ```
+source: [examples/compsig_sign_verify_example_test.go](https://github.com/jwx-go/examples/blob/v4/compsig_sign_verify_example_test.go)
+<!-- END INCLUDE -->
 
-Composite keys use the `AKP` key type, discriminated by the `alg` field. Supported algorithms: `ML-DSA-44-ES256`, `ML-DSA-65-ES256`, `ML-DSA-87-ES384`, `ML-DSA-44-Ed25519`, `ML-DSA-65-Ed25519`, `ML-DSA-87-Ed448`. See [`examples/compsig_sign_verify_example_test.go`](https://github.com/jwx-go/examples/blob/v4/compsig_sign_verify_example_test.go) for a runnable example and the [module README](https://github.com/jwx-go/compsig) for the full algorithm table.
+## Private JWKs
+
+Since v4.1.0, ECDSA private JWKs contain a DER `ECPrivateKey` instead of the raw scalar. Old raw-scalar JWKs still
+load. `PrivateKey.MarshalBinary` still uses the raw scalar; `PrivateKey.MarshalDraftBinary` uses the draft encoding.
+
+<!-- INCLUDE(examples/compsig_export_draft_example_test.go,ref=87b0f1e149) -->
+```go
+package examples_test
+
+import (
+  "fmt"
+
+  "github.com/jwx-go/compsig/v4"
+)
+
+func Example_compsig_export_draft() {
+  // draft-07 adds ML-DSA-65-ES384 and uses DER for its ECDSA private key.
+  alg := compsig.MLDSA65ES384()
+  key, err := compsig.GenerateKey(alg)
+  if err != nil {
+    fmt.Printf("failed to generate key: %s\n", err)
+    return
+  }
+  // MarshalBinary keeps the older raw scalar encoding. MarshalDraftBinary
+  // returns the draft encoding also used in the private JWK's priv field.
+  draft, err := key.MarshalDraftBinary()
+  if err != nil {
+    fmt.Printf("failed to encode key: %s\n", err)
+    return
+  }
+  // NewPrivateKey accepts both encodings for migration of stored keys.
+  restored, err := compsig.NewPrivateKey(alg, draft)
+  if err != nil {
+    fmt.Printf("failed to restore key: %s\n", err)
+    return
+  }
+  fmt.Printf("same key: %t\n", key.Equal(restored))
+  // OUTPUT:
+  // same key: true
+}
+```
+source: [examples/compsig_export_draft_example_test.go](https://github.com/jwx-go/examples/blob/87b0f1e149/compsig_export_draft_example_test.go)
+<!-- END INCLUDE -->
+
+## Verifying older signatures
+
+Versions through v4.0.6 signed a base64url-encoded message representative. Version 4.1.0 signs the raw bytes and
+rejects older signatures by default. Older versions cannot verify signatures from v4.1.0. The algorithm name and
+public keys have not changed.
+
+For a raw `*compsig.PublicKey`, call `AllowLegacyBase64URL()` and pass the returned key to `jws.Verify`. Verification
+tries the current form first, then the old form. For `jwk.Key` verification, call
+`compsig.SetLegacyBase64URLVerification(true)` instead. This setting affects the entire process. Turn it off after old
+signatures have expired. Signing always uses the current form.
+
+<!-- INCLUDE(examples/compsig_verify_legacy_example_test.go,ref=87b0f1e149) -->
+```go
+package examples_test
+
+import (
+  _ "embed"
+  "encoding/base64"
+  "encoding/json"
+  "fmt"
+
+  "github.com/jwx-go/compsig/v4"
+  "github.com/lestrrat-go/jwx/v4/jws"
+)
+
+// This public key and JWS were generated by compsig v4.0.6.
+//
+//go:embed testdata/compsig_v406.json
+var legacyCompositeFixture []byte
+
+func Example_compsig_verify_legacy() {
+  var fixture struct {
+    Public string `json:"public"`
+    Token  string `json:"token"`
+  }
+  if err := json.Unmarshal(legacyCompositeFixture, &fixture); err != nil {
+    fmt.Printf("failed to decode fixture: %s\n", err)
+    return
+  }
+  raw, err := base64.RawURLEncoding.DecodeString(fixture.Public)
+  if err != nil {
+    fmt.Printf("failed to decode public key: %s\n", err)
+    return
+  }
+  alg := compsig.MLDSA65ES256()
+  public, err := compsig.NewPublicKey(alg, raw)
+  if err != nil {
+    fmt.Printf("failed to import public key: %s\n", err)
+    return
+  }
+
+  // v4.0.6 signed a different message representation. The opt-in returns
+  // a copy of this raw public key that accepts old and current signatures.
+  verified, err := jws.Verify([]byte(fixture.Token), jws.WithKey(alg, public.AllowLegacyBase64URL()))
+  if err != nil {
+    fmt.Printf("failed to verify: %s\n", err)
+    return
+  }
+  // For jwk.Key verification, use SetLegacyBase64URLVerification instead.
+  // That setting affects the whole process; turn it off when old tokens expire.
+  fmt.Printf("%s\n", verified)
+  // OUTPUT:
+  // Legacy composite signature
+}
+```
+source: [examples/compsig_verify_legacy_example_test.go](https://github.com/jwx-go/examples/blob/87b0f1e149/compsig_verify_legacy_example_test.go)
+<!-- END INCLUDE -->
+
+See the [module README](https://github.com/jwx-go/compsig) for details.
 
 ---
 

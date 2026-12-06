@@ -6,6 +6,9 @@
 
 All `*_gen.go` files are generated. NEVER edit directly.
 
+For `scripts/autodoc.pl` includes, use `<!-- INCLUDE(path,ref=git-ref) -->` to override the generated source link's
+Git ref. The option changes the link only; the included content still comes from the local path.
+
 ### Generator → Output Mapping
 
 All generators live in a unified binary at `internal/jwxcodegen/cmd/jwxcodegen/`,
