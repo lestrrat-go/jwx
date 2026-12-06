@@ -1014,7 +1014,7 @@ source: [examples/compsig_sign_verify_example_test.go](https://github.com/jwx-go
 Since v4.1.0, ECDSA private JWKs contain a DER `ECPrivateKey` instead of the raw scalar. Old raw-scalar JWKs still
 load. `PrivateKey.MarshalBinary` still uses the raw scalar; `PrivateKey.MarshalDraftBinary` uses the draft encoding.
 
-<!-- INCLUDE(examples/compsig_export_draft_example_test.go) -->
+<!-- INCLUDE(examples/compsig_export_draft_example_test.go,ref=87b0f1e149) -->
 ```go
 package examples_test
 
@@ -1050,7 +1050,7 @@ func Example_compsig_export_draft() {
   // same key: true
 }
 ```
-source: [examples/compsig_export_draft_example_test.go](https://github.com/jwx-go/examples/blob/v4/compsig_export_draft_example_test.go)
+source: [examples/compsig_export_draft_example_test.go](https://github.com/jwx-go/examples/blob/87b0f1e149/compsig_export_draft_example_test.go)
 <!-- END INCLUDE -->
 
 ## Verifying older signatures
@@ -1064,7 +1064,7 @@ tries the current form first, then the old form. For `jwk.Key` verification, cal
 `compsig.SetLegacyBase64URLVerification(true)` instead. This setting affects the entire process. Turn it off after old
 signatures have expired. Signing always uses the current form.
 
-<!-- INCLUDE(examples/compsig_verify_legacy_example_test.go) -->
+<!-- INCLUDE(examples/compsig_verify_legacy_example_test.go,ref=87b0f1e149) -->
 ```go
 package examples_test
 
@@ -1118,7 +1118,7 @@ func Example_compsig_verify_legacy() {
   // Legacy composite signature
 }
 ```
-source: [examples/compsig_verify_legacy_example_test.go](https://github.com/jwx-go/examples/blob/v4/compsig_verify_legacy_example_test.go)
+source: [examples/compsig_verify_legacy_example_test.go](https://github.com/jwx-go/examples/blob/87b0f1e149/compsig_verify_legacy_example_test.go)
 <!-- END INCLUDE -->
 
 See the [module README](https://github.com/jwx-go/compsig) for details.

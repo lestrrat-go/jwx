@@ -1,6 +1,7 @@
 # v4 Design: Post-Quantum Composite Signatures
 
-> This design describes the original implementation. For current algorithms and migration guidance, see the
+> This proposal differs from the original implementation: compsig v4.0.0 encoded `M'` as unpadded base64url before
+> signing. For current algorithms and migration guidance, see the
 > [extension guide](../10-extensions.md#composite-signatures-compsig).
 
 ## Motivation

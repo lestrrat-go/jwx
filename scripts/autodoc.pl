@@ -32,6 +32,11 @@ for my $filename (@files) {
     
         my $include_filename = $2;
         my $options = $3;
+        my $source_ref = $link_ref;
+        if (defined $options) {
+            $options =~ /^ref=([\w.\/-]+)$/ or die "invalid INCLUDE option: $options";
+            $source_ref = $1;
+        }
     
         $output->print("```go\n");
         my $content = do {
@@ -44,9 +49,9 @@ for my $filename (@files) {
         $output->print("```\n");
 
         if ($include_filename =~ m{^examples/(.+)$}) {
-            $output->print("source: [$include_filename](https://github.com/jwx-go/examples/blob/$link_ref/$1)\n");
+            $output->print("source: [$include_filename](https://github.com/jwx-go/examples/blob/$source_ref/$1)\n");
         } else {
-            $output->print("source: [$include_filename](https://github.com/lestrrat-go/jwx/blob/$link_ref/$include_filename)\n");
+            $output->print("source: [$include_filename](https://github.com/lestrrat-go/jwx/blob/$source_ref/$include_filename)\n");
         }
     
         # now we need to skip copying until the end of INCLUDE
