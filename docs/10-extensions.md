@@ -63,6 +63,17 @@ ML-DSA keys use the `"AKP"` (Algorithm Key Pair) JWK key type. Unlike traditiona
 
 From **Go 1.27** on, ML-DSA is built into jwx itself. `crypto/mldsa` is part of the standard library at that version, so `jwa.MLDSA44()`, `jwa.MLDSA65()`, and `jwa.MLDSA87()` are registered automatically and raw `*mldsa.PrivateKey` / `*mldsa.PublicKey` values from `crypto/mldsa` work with `jws.Sign`, `jws.Verify`, `jwk.Import`, and `jwk.Export`. No import and no extension module are required.
 
+A FIPS 140-3 build has two version requirements. Go 1.27 or later is required for jwx's native ML-DSA path. A build
+that pins a frozen Go Cryptographic Module with `GOFIPS140` also needs a module version that implements ML-DSA.
+Turning FIPS mode on does not add ML-DSA to a module that lacks it. For example, with jwx v4.7.2 and Go 1.27.5 on
+linux/amd64, a build with `GOFIPS140=v1.26.0` signed and verified an ML-DSA-44 compact JWS. On the same toolchain,
+`GOFIPS140=v1.0.0` failed at `crypto/mldsa.NewPrivateKey`, before jwx signing. Both builds reported FIPS mode enabled.
+Go 1.27.5 is the first Go 1.27 patch that ships the validated revision of
+[Go Cryptographic Module v1.26.0](https://go.dev/doc/security/fips140#go-cryptographic-module-v1260). Earlier Go 1.27
+patches ship an earlier revision under the same module version label. The validation is
+[CMVP certificate #5581](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5581),
+which covers the Go module in its validated scope, not jwx or applications built with it.
+
 On **Go 1.26**, jwx registers no ML-DSA algorithms, and ML-DSA needs [`github.com/jwx-go/mldsa/v4`](https://github.com/jwx-go/mldsa) imported for its side effects, with raw keys from [`filippo.io/mldsa`](https://pkg.go.dev/filippo.io/mldsa).
 
 Importing the extension module on Go 1.27 is harmless. From `jwx-go/mldsa` v4.0.5 on it detects jwx's registration and bridges `filippo.io/mldsa` keys onto it instead of registering the algorithms a second time, so code mid-migration keeps working. Earlier versions of the extension panic at startup on that combination, because the duplicate registration is rejected. The extension is scheduled for deprecation once Go 1.26 support is dropped.
