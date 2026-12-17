@@ -1,12 +1,12 @@
 module github.com/lestrrat-go/jwx/v3
 
-go 1.25.0
+go 1.26.10
 
 require (
 	github.com/decred/dcrd/dcrec/secp256k1/v4 v4.4.1
 	github.com/goccy/go-json v0.12.0
 	github.com/lestrrat-go/blackmagic v1.0.4
-	github.com/lestrrat-go/dsig v1.4.0
+	github.com/lestrrat-go/dsig v1.5.0
 	github.com/lestrrat-go/dsig-secp256k1 v1.0.0
 	github.com/lestrrat-go/httprc/v3 v3.0.6
 	github.com/lestrrat-go/option/v2 v2.0.0
