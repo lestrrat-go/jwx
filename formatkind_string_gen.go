@@ -22,9 +22,9 @@ const _FormatKind_name = "InvalidFormatUnknownFormatJWEJWSJWKJWKSJWT"
 var _FormatKind_index = [...]uint8{0, 13, 26, 29, 32, 35, 39, 42}
 
 func (i FormatKind) String() string {
-	idx := int(i) - 0
-	if i < 0 || idx >= len(_FormatKind_index)-1 {
+	if i < 0 || i > 6 {
 		return "FormatKind(" + strconv.FormatInt(int64(i), 10) + ")"
 	}
+	idx := int64(i) - 0
 	return _FormatKind_name[_FormatKind_index[idx]:_FormatKind_index[idx+1]]
 }
