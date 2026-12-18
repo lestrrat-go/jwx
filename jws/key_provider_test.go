@@ -127,6 +127,34 @@ func TestKeySetProviderUseEncSurfacesError(t *testing.T) {
 		`error should explain the mismatch`)
 }
 
+func TestKeySetProviderRequiresVerifyKeyOp(t *testing.T) {
+	t.Parallel()
+
+	rsaRaw, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	key, err := jwk.Import[jwk.Key](&rsaRaw.PublicKey)
+	require.NoError(t, err)
+	require.NoError(t, key.Set(jwk.KeyIDKey, "sign-only"))
+	require.NoError(t, key.Set(jwk.AlgorithmKey, jwa.RS256()))
+	require.NoError(t, key.Set(jwk.KeyOpsKey, jwk.KeyOperationList{jwk.KeyOpSign}))
+
+	sig := NewSignature()
+	hdr := NewHeaders()
+	require.NoError(t, hdr.Set(AlgorithmKey, jwa.RS256()))
+	sig.SetProtectedHeaders(hdr)
+
+	emitted, err := (&keySetProvider{}).selectKey(&countingKeySink{}, key, sig, &Message{})
+	require.False(t, emitted)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "sign-only")
+	require.Contains(t, err.Error(), `"key_ops"`)
+
+	require.NoError(t, key.Set(jwk.KeyOpsKey, jwk.KeyOperationList{jwk.KeyOpVerify}))
+	emitted, err = (&keySetProvider{}).selectKey(&countingKeySink{}, key, sig, &Message{})
+	require.NoError(t, err)
+	require.True(t, emitted)
+}
+
 // fixedFetcher is a jwk.Fetcher that returns the same JWK Set for any URL.
 type fixedFetcher struct {
 	set jwk.Set
@@ -168,4 +196,30 @@ func TestJKUProviderUseEncSurfacesError(t *testing.T) {
 	require.Contains(t, err.Error(), `use="enc"`, `error should quote the usage`)
 	require.Contains(t, err.Error(), `not usable for signature verification`,
 		`error should explain the mismatch`)
+}
+
+func TestJKUProviderRequiresVerifyKeyOp(t *testing.T) {
+	t.Parallel()
+
+	rsaRaw, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	pub, err := jwk.Import[jwk.Key](&rsaRaw.PublicKey)
+	require.NoError(t, err)
+	require.NoError(t, pub.Set(jwk.KeyIDKey, "sign-only"))
+	require.NoError(t, pub.Set(jwk.KeyOpsKey, jwk.KeyOperationList{jwk.KeyOpSign}))
+	set := jwk.NewSet()
+	require.NoError(t, set.AddKey(pub))
+
+	sig := NewSignature()
+	hdr := NewHeaders()
+	require.NoError(t, hdr.Set(AlgorithmKey, jwa.RS256()))
+	require.NoError(t, hdr.Set(KeyIDKey, "sign-only"))
+	require.NoError(t, hdr.Set(JWKSetURLKey, "https://example.test/jwks"))
+	sig.SetProtectedHeaders(hdr)
+
+	kp := jkuProvider{fetcher: fixedFetcher{set: set}}
+	err = kp.FetchKeys(context.Background(), &countingKeySink{}, sig, &Message{})
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "sign-only")
+	require.Contains(t, err.Error(), `"key_ops"`)
 }
