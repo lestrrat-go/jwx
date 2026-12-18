@@ -9,6 +9,8 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/rsa"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -637,7 +639,10 @@ func Parse(src []byte, options ...ParseOption) (Set, error) {
 	// require JWKS shape; the bare-JWK convenience lives here.
 	hasKeys, peekErr := json.HasField(src, "keys")
 	if peekErr == nil && hasKeys {
-		if err := json.Unmarshal(src, s); err != nil {
+		// Let the set decoder read a raw key with duplicate member names.
+		// The key parser then rejects that member and the configured set
+		// policy can retain, drop, or reject it.
+		if err := jsonv2.Unmarshal(src, s, jsontext.AllowDuplicateNames(true)); err != nil {
 			return nil, parseerr(`failed to unmarshal JWK set: %w`, err)
 		}
 	} else {

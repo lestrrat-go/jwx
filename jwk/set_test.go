@@ -219,6 +219,95 @@ func TestSetSingleKeyRoundTripDoesNotDuplicateFields(t *testing.T) {
 		`top level should be a JWKS with exactly the "keys" field; got duplicated fields: %s`, string(out))
 }
 
+func TestParseDuplicateKeyMemberModes(t *testing.T) {
+	key, err := jwxtest.GenerateRsaJwk()
+	require.NoError(t, err)
+	require.NoError(t, key.Set(jwk.KeyIDKey, "duplicate"))
+	keyJSON, err := json.Marshal(key)
+	require.NoError(t, err)
+	keyJSON = append(keyJSON[:len(keyJSON)-1], []byte(`,"kid":"duplicate"}`)...)
+	payload := append([]byte(`{"keys":[`), keyJSON...)
+	payload = append(payload, ',')
+	sibling, err := jwxtest.GenerateRsaJwk()
+	require.NoError(t, err)
+	require.NoError(t, sibling.Set(jwk.KeyIDKey, "sibling"))
+	siblingJSON, err := json.Marshal(sibling)
+	require.NoError(t, err)
+	payload = append(payload, siblingJSON...)
+	payload = append(payload, []byte(`]}`)...)
+
+	t.Run("default retains an unsupported placeholder", func(t *testing.T) {
+		set, err := jwk.Parse(payload)
+		require.NoError(t, err)
+		require.Equal(t, 2, set.Len())
+		key, ok := set.Key(0)
+		require.True(t, ok)
+		require.True(t, jwk.IsUnsupportedKey(key))
+		placeholder, ok := key.(jwk.UnsupportedKey)
+		require.True(t, ok)
+		require.ErrorContains(t, placeholder.Reason(), `duplicate object member name "kid"`)
+		sibling, ok := set.Key(1)
+		require.True(t, ok)
+		require.False(t, jwk.IsUnsupportedKey(sibling))
+	})
+
+	t.Run("Set.UnmarshalJSON retains an unsupported placeholder", func(t *testing.T) {
+		set := jwk.NewSet()
+		require.NoError(t, json.Unmarshal(payload, set))
+		require.Equal(t, 2, set.Len())
+		key, ok := set.Key(0)
+		require.True(t, ok)
+		require.True(t, jwk.IsUnsupportedKey(key))
+	})
+
+	t.Run("ignore mode drops the key", func(t *testing.T) {
+		set, err := jwk.Parse(payload, jwk.WithIgnoreParseError(true))
+		require.NoError(t, err)
+		require.Equal(t, 1, set.Len())
+		key, ok := set.Key(0)
+		require.True(t, ok)
+		require.False(t, jwk.IsUnsupportedKey(key))
+	})
+
+	t.Run("strict mode rejects the set", func(t *testing.T) {
+		_, err := jwk.Parse(payload, jwk.WithStrictKeySetParsing(true))
+		require.ErrorContains(t, err, `duplicate object member name "kid"`)
+	})
+
+	nestedKey := append([]byte(nil), siblingJSON[:len(siblingJSON)-1]...)
+	nestedKey = append(nestedKey, []byte(`,"custom":{"x":1,"x":1}}`)...)
+	nestedPayload := append([]byte(`{"keys":[`), nestedKey...)
+	nestedPayload = append(nestedPayload, []byte(`]}`)...)
+	t.Run("nested duplicate member is unusable", func(t *testing.T) {
+		set, err := jwk.Parse(nestedPayload)
+		require.NoError(t, err)
+		require.Equal(t, 1, set.Len())
+		key, ok := set.Key(0)
+		require.True(t, ok)
+		placeholder, ok := key.(jwk.UnsupportedKey)
+		require.True(t, ok)
+		require.ErrorContains(t, placeholder.Reason(), `duplicate object member name "x"`)
+	})
+}
+
+func TestParseRejectsDuplicateTopLevelAndMalformedJSON(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		payload []byte
+	}{
+		{name: "duplicate top-level keys", payload: []byte(`{"keys":[],"keys":[]}`)},
+		{name: "duplicate nested extension member", payload: []byte(`{"keys":[],"metadata":{"name":"one","name":"two"}}`)},
+		{name: "malformed key JSON", payload: []byte(`{"keys":[{"kty":"RSA"`)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := jwk.Parse(tc.payload)
+			require.Error(t, err)
+			_, err = jwk.Parse(tc.payload, jwk.WithIgnoreParseError(true))
+			require.Error(t, err)
+		})
+	}
+}
+
 func mapKeysSorted(m map[string]any) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {

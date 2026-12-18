@@ -233,7 +233,7 @@ func (s *set) setStrictKeySetParsing(v *bool) {
 // shape — bare JWK input is rejected here. Callers that don't know
 // the shape ahead of time should use [Parse], which dispatches.
 func (s *set) UnmarshalJSON(data []byte) error {
-	return s.UnmarshalJSONFrom(jsontext.NewDecoder(bytes.NewReader(data)))
+	return s.UnmarshalJSONFrom(jsontext.NewDecoder(bytes.NewReader(data), jsontext.AllowDuplicateNames(true)))
 }
 
 // UnmarshalJSONFrom streams the JWKS document via the supplied decoder.
@@ -277,12 +277,17 @@ func (s *set) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	if tok.Kind() != '{' {
 		return fmt.Errorf(`expected '{' but got '%c'`, tok.Kind())
 	}
+	seenTopLevel := make(map[string]struct{})
 	for dec.PeekKind() != '}' {
 		tok, err := dec.ReadToken()
 		if err != nil {
 			return fmt.Errorf(`error reading token: %w`, err)
 		}
 		fieldName := tok.String()
+		if _, ok := seenTopLevel[fieldName]; ok {
+			return fmt.Errorf(`duplicate top-level object member %q`, fieldName)
+		}
+		seenTopLevel[fieldName] = struct{}{}
 		switch fieldName {
 		case "keys":
 			tok, err := dec.ReadToken()
@@ -346,6 +351,9 @@ func (s *set) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 			raw, err := dec.ReadValue()
 			if err != nil {
 				return fmt.Errorf(`failed to read value for key %q: %w`, fieldName, err)
+			}
+			if !raw.IsValid() {
+				return fmt.Errorf(`failed to decode value for key %q: duplicate or invalid JSON member`, fieldName)
 			}
 			if err := json.Unmarshal(raw, &v); err != nil {
 				return fmt.Errorf(`failed to decode value for key %q: %w`, fieldName, err)
