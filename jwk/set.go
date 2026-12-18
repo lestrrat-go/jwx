@@ -352,7 +352,7 @@ func (s *set) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 			if err != nil {
 				return fmt.Errorf(`failed to read value for key %q: %w`, fieldName, err)
 			}
-			if !jsontext.Value(raw).IsValid() {
+			if !raw.IsValid() {
 				return fmt.Errorf(`failed to decode value for key %q: duplicate or invalid JSON member`, fieldName)
 			}
 			if err := json.Unmarshal(raw, &v); err != nil {
