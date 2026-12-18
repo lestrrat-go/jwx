@@ -133,6 +133,10 @@ func (kp *keySetProvider) selectKey(sink KeySink, key jwk.Key, sig *Signature, _
 			return false, fmt.Errorf(`key with kid %q is marked use=%q, not usable for signature verification (expected %q)`, kid, usage, jwk.ForSignature.String())
 		}
 	}
+	if ops, ok := key.KeyOps(); ok && !slices.Contains(ops, jwk.KeyOpVerify) {
+		kid, _ := key.KeyID()
+		return false, fmt.Errorf(`key with kid %q does not permit verification in "key_ops"`, kid)
+	}
 
 	if v, ok := key.Algorithm(); ok {
 		salg, ok := jwa.LookupSignatureAlgorithm(v.String())
@@ -346,6 +350,9 @@ func (kp jkuProvider) FetchKeys(ctx context.Context, sink KeySink, sig *Signatur
 		if usage != "" && usage != jwk.ForSignature.String() {
 			return fmt.Errorf(`key with kid %q is marked use=%q, not usable for signature verification (expected %q)`, kid, usage, jwk.ForSignature.String())
 		}
+	}
+	if ops, ok := key.KeyOps(); ok && !slices.Contains(ops, jwk.KeyOpVerify) {
+		return fmt.Errorf(`key with kid %q does not permit verification in "key_ops"`, kid)
 	}
 
 	algs, err := keyalg.Candidates(key)
