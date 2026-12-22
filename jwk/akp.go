@@ -88,7 +88,7 @@ func (k *akpPublicKey) Thumbprint(hash crypto.Hash) ([]byte, error) {
 	k.mu.RLock()
 	defer k.mu.RUnlock()
 
-	if k.pub == nil {
+	if len(k.pub) == 0 {
 		return nil, fmt.Errorf(`missing "pub" field`)
 	}
 	if k.algorithm == nil {
@@ -110,7 +110,7 @@ func (k *akpPrivateKey) Thumbprint(hash crypto.Hash) ([]byte, error) {
 	k.mu.RLock()
 	defer k.mu.RUnlock()
 
-	if k.pub == nil {
+	if len(k.pub) == 0 {
 		return nil, fmt.Errorf(`missing "pub" field`)
 	}
 	if k.algorithm == nil {
