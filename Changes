@@ -4,7 +4,7 @@ Changes
 v3 has many incompatibilities with v2. To see the full list of differences between
 v2 and v3, please read the Changes-v3.md file (https://github.com/lestrrat-go/jwx/blob/develop/v3/Changes-v3.md)
 
-v3.5.2 UNRELEASED
+v3.5.2 23 Dec 2026
   * [jwk] `Thumbprint` on an EC, OKP, or symmetric key now returns an error when
     the "x", "y", or "k" value is empty, such as after `Set` with an empty byte
     slice. `jwk.AssignKeyID` returns the same error when it computes a new key
