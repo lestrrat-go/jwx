@@ -128,9 +128,10 @@ options:
       WithRejectSmallOrderEd25519Keys specifies whether Ed25519 public keys
       that encode a small-order point are rejected.
 
-      A small-order key (for example the identity point `01 00 ... 00`)
-      verifies one fixed signature for every message, so it can never be
-      a legitimate verification key. Key generation never produces one.
+      Anyone can forge a signature that a small-order key accepts, without
+      a private key, so it can never be a legitimate verification key.
+      For the identity point `01 00 ... 00`, one fixed signature verifies
+      every message. Key generation never produces a small-order key.
       It appears only when a key set holds a hand-written key or a
       placeholder such as 32 zero bytes. RFC 8032 does not require
       rejecting such keys, so this option is false by default to keep

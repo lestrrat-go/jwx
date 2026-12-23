@@ -773,10 +773,17 @@ by 8 gives the identity. An Ed25519 public key whose point is one of these is a
 small-order key. Real public keys, which are multiples of the base point, are never
 small-order.
 
-A small-order key verifies a fixed signature for any message, because Ed25519
-verification multiplies the key by 8 and the key's contribution disappears. For the
-identity key `01 00 ... 00`, the signature `01 00 ... 00` verifies against every
-payload, so anyone can forge a token that this key appears to sign.
+Anyone can forge a signature that a small-order key accepts, without a private key.
+Go's `crypto/ed25519` accepts a signature `(R, S)` when `[S]B = R + [k]A`, where `B`
+is the base point, `A` is the public key, and `k` is a hash of `R`, `A`, and the
+message. When `A` has small order, `[k]A` can only take as many values as the order
+of `A`, so a forger can guess it.
+
+* For the identity point, `[k]A` is always the identity. The one 64-byte signature
+  `01 00 ... 00` verifies against every message.
+* For a point of order 2, 4, or 8, one fixed signature verifies only about 1/2, 1/4,
+  or 1/8 of all messages. A forger who wants a particular message accepted tries new
+  signatures until one verifies, which takes about 2, 4, or 8 tries on average.
 
 Key generation never produces a small-order key: the chance that a randomly
 generated key lands in the 8-point subgroup is negligible. One appears only when
