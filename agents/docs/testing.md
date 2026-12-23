@@ -47,7 +47,8 @@ tests, all `//go:build go1.27`).
 ML-DSA coverage therefore runs only on Go 1.27: `jwa/mldsa_test.go`,
 `jwa/signature_go127_gen_test.go` (generated; DO NOT EDIT),
 `jwk/mldsa_test.go` (import/export, JWK round-trip, thumbprint, and known-answer
-vectors pinned from a fixed seed), `jws/mldsa_test.go` (sign/verify, parameter-set
+vectors pinned from a fixed seed), `jwk/akp_mldsa_test.go` (AKP thumbprint and public-key
+derivation with an ML-DSA `alg`), `jws/mldsa_test.go` (sign/verify, parameter-set
 confusion, signer-opts handling), and `jws/mldsa_fuzz_test.go`. On Go 1.26 these
 files do not compile in, so the suite is silently smaller — check the toolchain
 before concluding ML-DSA is untested.
