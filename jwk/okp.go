@@ -373,6 +373,9 @@ func (k *okpPublicKey) Thumbprint(hash crypto.Hash) ([]byte, error) {
 	if !ok {
 		return nil, fmt.Errorf(`missing "crv" field`)
 	}
+	if len(k.x) == 0 {
+		return nil, fmt.Errorf(`missing "x" field`)
+	}
 	return okpThumbprint(
 		hash,
 		crv.String(),
@@ -389,6 +392,9 @@ func (k *okpPrivateKey) Thumbprint(hash crypto.Hash) ([]byte, error) {
 	crv, ok := k.Crv()
 	if !ok {
 		return nil, fmt.Errorf(`missing "crv" field`)
+	}
+	if len(k.x) == 0 {
+		return nil, fmt.Errorf(`missing "x" field`)
 	}
 
 	return okpThumbprint(
