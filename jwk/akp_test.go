@@ -98,6 +98,7 @@ func TestAKPPublicKeyDropsZButPreservesOtherCustomFields(t *testing.T) {
 func TestAKPThumbprintRejectsEmptyPub(t *testing.T) {
 	t.Parallel()
 	t.Run("public", func(t *testing.T) {
+		t.Parallel()
 		k := newAKPPublicKey()
 		require.NoError(t, k.Set(AlgorithmKey, jwa.RS256()))
 		require.NoError(t, k.Set(AKPPubKey, []byte{}))
@@ -105,6 +106,7 @@ func TestAKPThumbprintRejectsEmptyPub(t *testing.T) {
 		require.Error(t, err)
 	})
 	t.Run("private", func(t *testing.T) {
+		t.Parallel()
 		k := newAKPPrivateKey()
 		require.NoError(t, k.Set(AlgorithmKey, jwa.RS256()))
 		require.NoError(t, k.Set(AKPPubKey, []byte{}))
