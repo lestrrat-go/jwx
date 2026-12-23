@@ -419,8 +419,9 @@ source: [examples/jws_verify_with_key_example_test.go](https://github.com/lestrr
 
 ## Reject small-order Ed25519 keys
 
-A small-order Ed25519 public key, such as the identity point `01 00 ... 00`, verifies
-a fixed signature for any message. Key generation never produces one. It appears only
+Anyone can forge a signature that a small-order Ed25519 public key accepts, without a
+private key. For the identity point `01 00 ... 00`, one fixed signature verifies every
+message. Key generation never produces a small-order key. It appears only
 when a key set holds a hand-written key or a placeholder such as 32 zero bytes.
 `jws.Verify` accepts these keys by default. Call
 `jwk.Configure(jwk.WithRejectSmallOrderEd25519Keys(true))` once at program startup to
