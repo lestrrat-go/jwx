@@ -450,6 +450,13 @@ func (k *ecdsaPublicKey) Thumbprint(hash crypto.Hash) ([]byte, error) {
 	k.mu.RLock()
 	defer k.mu.RUnlock()
 
+	if len(k.x) == 0 {
+		return nil, fmt.Errorf(`missing "x" field`)
+	}
+	if len(k.y) == 0 {
+		return nil, fmt.Errorf(`missing "y" field`)
+	}
+
 	key, err := Export[*ecdsa.PublicKey](k)
 	if err != nil {
 		return nil, fmt.Errorf(`failed to export ecdsa.PublicKey for thumbprint generation: %w`, err)
@@ -476,6 +483,13 @@ func (k *ecdsaPrivateKey) Thumbprint(hash crypto.Hash) ([]byte, error) {
 	}
 	k.mu.RLock()
 	defer k.mu.RUnlock()
+
+	if len(k.x) == 0 {
+		return nil, fmt.Errorf(`missing "x" field`)
+	}
+	if len(k.y) == 0 {
+		return nil, fmt.Errorf(`missing "y" field`)
+	}
 
 	key, err := Export[*ecdsa.PrivateKey](k)
 	if err != nil {

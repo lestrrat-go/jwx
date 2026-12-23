@@ -2965,3 +2965,58 @@ func TestThumbprintUnavailableHash(t *testing.T) {
 		require.Error(t, err, `AssignKeyID with unavailable hash should error`)
 	})
 }
+
+// TestThumbprintRejectsEmptyKeyValue verifies that EC, OKP, and oct keys whose
+// key value was set to an empty slice return an error instead of a thumbprint.
+func TestThumbprintRejectsEmptyKeyValue(t *testing.T) {
+	t.Parallel()
+
+	_, edRaw, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err, `ed25519.GenerateKey should succeed`)
+
+	ecRaw, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err, `ecdsa.GenerateKey should succeed`)
+
+	// P-256 has a point with x = 0. An empty "x" next to that point's "y" reads
+	// back as the same point, so these cases cannot rely on the on-curve check.
+	compressed := make([]byte, 33)
+	compressed[0] = 2
+	_, zeroXY := elliptic.UnmarshalCompressed(elliptic.P256(), compressed)
+	require.NotNil(t, zeroXY, `P-256 should have a point with x = 0`)
+
+	testcases := []struct {
+		name  string
+		raw   any
+		field string
+		y     []byte // when set, assigned to "y" before field is emptied
+	}{
+		{name: "EC private x", raw: ecRaw, field: jwk.ECDSAXKey, y: zeroXY.FillBytes(make([]byte, 32))},
+		{name: "EC private y", raw: ecRaw, field: jwk.ECDSAYKey},
+		{name: "EC public x", raw: &ecRaw.PublicKey, field: jwk.ECDSAXKey, y: zeroXY.FillBytes(make([]byte, 32))},
+		{name: "EC public y", raw: &ecRaw.PublicKey, field: jwk.ECDSAYKey},
+		{name: "OKP private", raw: edRaw, field: jwk.OKPXKey},
+		{name: "OKP public", raw: edRaw.Public(), field: jwk.OKPXKey},
+		{name: "symmetric", raw: []byte("top-secret-hmac-material"), field: jwk.SymmetricOctetsKey},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			key, err := jwk.Import[jwk.Key](tc.raw)
+			require.NoError(t, err, `jwk.Import should succeed`)
+			if tc.y != nil {
+				require.NoError(t, key.Set(jwk.ECDSAYKey, tc.y), `key.Set should succeed`)
+				require.NoError(t, key.Set(jwk.ECDSAXKey, make([]byte, 32)), `key.Set should succeed`)
+				_, err = key.Thumbprint(crypto.SHA256)
+				require.NoError(t, err, `Thumbprint of the x = 0 point should succeed`)
+			}
+			require.NoError(t, key.Set(tc.field, []byte{}), `key.Set should succeed`)
+
+			_, err = key.Thumbprint(crypto.SHA256)
+			want := fmt.Sprintf(`missing %q field`, tc.field)
+			require.ErrorContains(t, err, want, `Thumbprint should fail`)
+			require.ErrorContains(t, jwk.AssignKeyID(key), want, `AssignKeyID should fail`)
+		})
+	}
+}

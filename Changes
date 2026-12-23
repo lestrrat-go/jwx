@@ -8,6 +8,10 @@ v4.7.3 UNRELEASED
   * [jwk] `Thumbprint` on an AKP key now returns an error when the "pub" value
     is empty, such as after `Set` with an empty byte slice. `jwk.AssignKeyID`
     returns the same error for such a key.
+  * [jwk] `Thumbprint` on an EC, OKP, or symmetric key now returns an error when
+    the "x", "y", or "k" value is empty, such as after `Set` with an empty byte
+    slice. `jwk.AssignKeyID` returns the same error when it computes a new key
+    ID for such a key.
 
 v4.7.2 5 December 2026
   * [jws] On Go 1.27, `jws.Sign`, `jws.Verify`, and the `jwsbb` sign and
