@@ -86,6 +86,9 @@ func (k *symmetricKey) Thumbprint(hash crypto.Hash) ([]byte, error) {
 	if err := Export(k, &octets); err != nil {
 		return nil, fmt.Errorf(`failed to export symmetric key: %w`, err)
 	}
+	if len(octets) == 0 {
+		return nil, fmt.Errorf(`missing "k" field`)
+	}
 
 	h := hash.New()
 	fmt.Fprint(h, `{"k":"`)

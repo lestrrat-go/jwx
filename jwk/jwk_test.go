@@ -3135,3 +3135,36 @@ func TestRejectDuplicateKID(t *testing.T) {
 		require.Equal(t, 2, set.Len())
 	})
 }
+
+// TestThumbprintRejectsEmptyKeyValue verifies that OKP and oct keys whose key
+// value was set to an empty slice return an error instead of a thumbprint.
+func TestThumbprintRejectsEmptyKeyValue(t *testing.T) {
+	t.Parallel()
+
+	_, edRaw, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err, `ed25519.GenerateKey should succeed`)
+
+	testcases := []struct {
+		name  string
+		raw   any
+		field string
+	}{
+		{name: "OKP private", raw: edRaw, field: jwk.OKPXKey},
+		{name: "OKP public", raw: edRaw.Public(), field: jwk.OKPXKey},
+		{name: "symmetric", raw: []byte("top-secret-hmac-material"), field: jwk.SymmetricOctetsKey},
+	}
+
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			key, err := jwk.Import(tc.raw)
+			require.NoError(t, err, `jwk.Import should succeed`)
+			require.NoError(t, key.Set(tc.field, []byte{}), `key.Set should succeed`)
+
+			_, err = key.Thumbprint(crypto.SHA256)
+			require.Error(t, err, `Thumbprint should fail`)
+			require.Error(t, jwk.AssignKeyID(key), `AssignKeyID should fail`)
+		})
+	}
+}
