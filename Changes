@@ -4,7 +4,17 @@ Changes
 v4 has many incompatibilities with v3. To see the full list of differences between
 v3 and v4, please read the [Changes-v4.md file](./Changes-v4.md). Coding Agents should read [MIGRATION-v4.md](./MIGRATION-v4.md)
 
-v4.7.3 UNRELEASED
+v4.8.0 23 December 2026
+  * [jws] Verification with a JWK Set or a `jku` URL now rejects a key whose
+    "key_ops" is present and does not include "verify". A key without
+    "key_ops" is still accepted.
+
+  * [jwk] Parsing a JWK Set in which one key has duplicate member names now
+    keeps that key as an unsupported key and parses the other keys.
+    `jwk.WithIgnoreParseError(true)` drops it, and
+    `jwk.WithStrictKeySetParsing(true)` rejects the set. Duplicate top-level
+    members of the set are still rejected.
+
   * [jwk] `Thumbprint` on an AKP key now returns an error when the "pub" value
     is empty, such as after `Set` with an empty byte slice. `jwk.AssignKeyID`
     returns the same error for such a key.
