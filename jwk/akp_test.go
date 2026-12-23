@@ -99,14 +99,14 @@ func TestAKPThumbprintRejectsEmptyPub(t *testing.T) {
 	t.Parallel()
 	t.Run("public", func(t *testing.T) {
 		k := newAKPPublicKey()
-		require.NoError(t, k.Set(AlgorithmKey, "ML-DSA-44"))
+		require.NoError(t, k.Set(AlgorithmKey, jwa.RS256()))
 		require.NoError(t, k.Set(AKPPubKey, []byte{}))
 		_, err := k.Thumbprint(crypto.SHA256)
 		require.Error(t, err)
 	})
 	t.Run("private", func(t *testing.T) {
 		k := newAKPPrivateKey()
-		require.NoError(t, k.Set(AlgorithmKey, "ML-DSA-44"))
+		require.NoError(t, k.Set(AlgorithmKey, jwa.RS256()))
 		require.NoError(t, k.Set(AKPPubKey, []byte{}))
 		_, err := k.Thumbprint(crypto.SHA256)
 		require.Error(t, err)

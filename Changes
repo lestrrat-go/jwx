@@ -4,6 +4,11 @@ Changes
 v4 has many incompatibilities with v3. To see the full list of differences between
 v3 and v4, please read the [Changes-v4.md file](./Changes-v4.md). Coding Agents should read [MIGRATION-v4.md](./MIGRATION-v4.md)
 
+v4.7.3 UNRELEASED
+  * [jwk] `Thumbprint` on an AKP key now returns an error when the "pub" value
+    is empty, such as after `Set` with an empty byte slice. `jwk.AssignKeyID`
+    returns the same error for such a key.
+
 v4.7.2 5 December 2026
   * [jws] On Go 1.27, `jws.Sign`, `jws.Verify`, and the `jwsbb` sign and
     verify functions accept an opaque `crypto.Signer` for ML-DSA. Its
