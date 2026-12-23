@@ -57,9 +57,8 @@ var smallOrderEd25519Y = [...][ed25519.PublicKeySize]byte{
 
 // ValidateEd25519PublicKey returns an error when x is not a 32-byte Ed25519
 // public key. When SetRejectSmallOrder(true) is in effect, it also returns an
-// error if x encodes a small-order point. A small-order key verifies one fixed
-// signature for every message, so it can never be a legitimate verification
-// key.
+// error if x encodes a small-order point. Anyone can forge a signature that a
+// small-order key accepts, so it can never be a legitimate verification key.
 func ValidateEd25519PublicKey(x []byte) error {
 	if len(x) != ed25519.PublicKeySize {
 		return fmt.Errorf(`ed25519: wrong public key size`)

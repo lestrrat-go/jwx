@@ -205,7 +205,7 @@ pubKey, _ := jwk.PublicKeyOf(key)
 
 ### Rejecting small-order Ed25519 keys
 
-An Ed25519 public key that encodes a small-order point, such as the identity point `01 00 ... 00`, verifies one fixed signature for any message. Key generation never produces one. One appears only when a key set holds a hand-written key or a placeholder such as 32 zero bytes. jwx accepts these keys by default. To reject them, call `jwk.Settings` once at program startup:
+Anyone can forge a signature that a small-order Ed25519 public key accepts, without a private key. For the identity point `01 00 ... 00`, one fixed signature verifies every message. For the other small-order points, the forger tries a few signatures per message. Key generation never produces a small-order key. One appears only when a key set holds a hand-written key or a placeholder such as 32 zero bytes. jwx accepts these keys by default. To reject them, call `jwk.Settings` once at program startup:
 
 ```go
 if err := jwk.Settings(jwk.WithRejectSmallOrderEd25519Keys(true)); err != nil {
