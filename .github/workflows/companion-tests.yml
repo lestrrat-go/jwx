@@ -11,6 +11,10 @@ on:
         default: 'all'
         type: string
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
 env:
   GOEXPERIMENT: jsonv2
 
