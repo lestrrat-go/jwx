@@ -554,6 +554,16 @@ func TestGuessFormat(t *testing.T) {
 			Source:   []byte(`{"signatures": [], "payload": ""}`),
 		},
 		{
+			Name:     "JWS (flattened JSON)",
+			Expected: jwx.JWS,
+			Source:   []byte(`{"payload":"aGVsbG8","protected":"eyJhbGciOiJIUzI1NiJ9","signature":"abc"}`),
+		},
+		{
+			Name:     "JWS (flattened JSON, detached payload)",
+			Expected: jwx.JWS,
+			Source:   []byte(`{"protected":"eyJhbGciOiJIUzI1NiJ9","signature":"abc"}`),
+		},
+		{
 			Name:     "JWT",
 			Expected: jwx.JWT,
 			Source:   []byte(`{"aud":"github.com/lestrrat-go/jwx/v4"}`),
