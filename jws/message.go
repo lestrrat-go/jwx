@@ -58,6 +58,10 @@ type signatureUnmarshalProbe struct {
 }
 
 func (s *Signature) UnmarshalJSON(data []byte) error {
+	return s.unmarshalJSON(data, false)
+}
+
+func (s *Signature) unmarshalJSON(data []byte, strict bool) error {
 	var sup signatureUnmarshalProbe
 	sup.Header = NewHeaders()
 	if err := json.Unmarshal(data, &sup); err != nil {
@@ -73,7 +77,7 @@ func (s *Signature) UnmarshalJSON(data []byte) error {
 		// flattened branch (which only base64-decodes) and gave callers
 		// a non-conforming wire form useful for evading byte-exact JWS
 		// dedup / replay caches.
-		decoded, err := base64.Decode([]byte(*buf))
+		decoded, err := base64.Decode([]byte(*buf), strict)
 		if err != nil {
 			return fmt.Errorf(`failed to base64 decode protected headers: %w`, err)
 		}
@@ -91,7 +95,7 @@ func (s *Signature) UnmarshalJSON(data []byte) error {
 	}
 
 	if sup.Signature != nil {
-		decoded, err := base64.DecodeString(*sup.Signature)
+		decoded, err := base64.Decode([]byte(*sup.Signature), strict)
 		if err != nil {
 			return fmt.Errorf(`failed to base decode signature: %w`, err)
 		}
@@ -184,6 +188,10 @@ type messageUnmarshalProbe struct {
 }
 
 func (m *Message) UnmarshalJSON(buf []byte) error {
+	return m.unmarshalJSON(buf, false)
+}
+
+func (m *Message) unmarshalJSON(buf []byte, strict bool) error {
 	m.payload = nil
 	m.signatures = nil
 	m.detached = false
@@ -228,7 +236,7 @@ func (m *Message) UnmarshalJSON(buf []byte) error {
 		for i, rawsig := range mup.Signatures {
 			var sig Signature
 			sig.SetDecodeCtx(m.DecodeCtx())
-			if err := json.Unmarshal(rawsig, &sig); err != nil {
+			if err := sig.unmarshalJSON(rawsig, strict); err != nil {
 				return fmt.Errorf(`failed to unmarshal signature #%d: %w`, i+1, err)
 			}
 			sig.SetDecodeCtx(nil)
@@ -264,7 +272,7 @@ func (m *Message) UnmarshalJSON(buf []byte) error {
 			sig.headers = hdrs
 		}
 		if src := mup.Protected; src != nil {
-			decoded, err := base64.DecodeString(*src)
+			decoded, err := base64.Decode([]byte(*src), strict)
 			if err != nil {
 				return fmt.Errorf(`failed to base64 decode flattened protected headers: %w`, err)
 			}
@@ -284,7 +292,7 @@ func (m *Message) UnmarshalJSON(buf []byte) error {
 			sig.protected = NewHeaders()
 		}
 
-		decoded, err := base64.DecodeString(*mup.Signature)
+		decoded, err := base64.Decode([]byte(*mup.Signature), strict)
 		if err != nil {
 			return fmt.Errorf(`failed to base64 decode flattened signature: %w`, err)
 		}
@@ -325,7 +333,7 @@ func (m *Message) UnmarshalJSON(buf []byte) error {
 		if !b64 { // NOT base64 encoded
 			m.payload = []byte(*payload)
 		} else {
-			decoded, err := base64.DecodeString(*payload)
+			decoded, err := base64.Decode([]byte(*payload), strict)
 			if err != nil {
 				return fmt.Errorf(`failed to base64 decode payload: %w`, err)
 			}

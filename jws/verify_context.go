@@ -135,7 +135,7 @@ func (vc *verifyContext) ProcessOptions(options []VerifyOption) error {
 			vc.skipAlgorithmMatch = option.MustGet[bool](opt)
 		case identCritExtension{}:
 			vc.criticalExtensions = append(vc.criticalExtensions, option.MustGet[[]string](opt)...)
-		case identSerialization{}:
+		case identSerialization{}, identStrictBase64{}:
 			po, ok := opt.(ParseOption)
 			if !ok {
 				return makeVerifyError(`invalid jws.VerifyOption: expected ParseOption`)

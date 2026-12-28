@@ -189,22 +189,40 @@ func (defaultDecoder) Decode(src []byte) ([]byte, error) {
 	return dst[:n], nil
 }
 
-func Decode(src []byte) ([]byte, error) {
-	return getDecoder().Decode(src)
+// Decode uses the configured decoder unless canonical decoding is enabled.
+func Decode(src []byte, canonical bool) ([]byte, error) {
+	if !canonical {
+		return getDecoder().Decode(src)
+	}
+	dst := make([]byte, DecodedStrictLen(len(src)))
+	n, err := DecodeStrict(dst, src, canonical)
+	if err != nil {
+		return nil, err
+	}
+	return dst[:n], nil
 }
 
 func DecodeString(src string) ([]byte, error) {
 	return getDecoder().Decode([]byte(src))
 }
 
+var canonicalEncoding = base64.RawURLEncoding.Strict()
+
 // DecodeStrict decodes base64url-encoded data (RFC 7515 / RFC 4648 §5, no padding)
 // directly using base64.RawURLEncoding. It writes into the provided dst buffer
 // and returns the number of bytes written.
 //
-// Unlike Decode, this function does not auto-detect the encoding variant,
-// does not acquire any mutex, and does not allocate. The caller must ensure
-// dst is large enough (use DecodedStrictLen).
-func DecodeStrict(dst, src []byte) (int, error) {
+// Unlike Decode, this function does not auto-detect the encoding variant.
+// The caller must ensure dst is large enough (use DecodedStrictLen).
+// Canonical mode also checks trailing bits and rejects CR and LF before
+// writing to dst.
+func DecodeStrict(dst, src []byte, canonical bool) (int, error) {
+	if canonical {
+		if bytes.ContainsAny(src, "\r\n") {
+			return 0, fmt.Errorf("base64url contains a line break")
+		}
+		return canonicalEncoding.Decode(dst, src)
+	}
 	return base64.RawURLEncoding.Decode(dst, src)
 }
 

@@ -63,7 +63,7 @@ JSON Web Signatures per RFC 7515. Sign, verify, parse.
 - **Parse(src []byte, ...ParseOption) (*Message, error)** — parse without verification
 - **SplitCompact(src []byte) ([]byte, []byte, []byte, error)** — split compact JWS into parts
 - Key types: `Message`, `Signature`, `Headers`, `KeyProvider`, `KeySink`, `Base64Encoder`
-- Options: `WithKey()`, `WithKeySet()`, `WithVerifyAuto()`, `WithJSON()`, `WithDetachedPayload()`, `WithDetachedPayloadReader()` (streaming variant; single-key, HMAC/RSA/ECDSA only), `WithStrictECDSA()` (sign and verify; see ECDSA curve binding below)
+- Options: `WithKey()`, `WithKeySet()`, `WithVerifyAuto()`, `WithJSON()`, `WithDetachedPayload()`, `WithDetachedPayloadReader()` (streaming variant; single-key, HMAC/RSA/ECDSA only), `WithStrictECDSA()` (sign and verify; see ECDSA curve binding below), `WithStrictBase64()` (opt-in canonical JWS field decoding; use via `jwt.WithVerifyOption` for JWT)
 - Global/per-call settings: `WithMaxSignatures()` (usable in both `Settings()` and `Parse()`/`ReadFile()`)
 - Registration: `RegisterSigner()`, `RegisterVerifier()`, `RegisterAlgorithmForKeyType()`, `RegisterAlgorithmForCurve()`
 - **AlgorithmsForKey()** — DEPRECATED. Do not use it, and do not add callers. It is the internal helper jwx uses to guess algorithms for a JWKS key with no `alg`, exported only because it always has been. The code now lives in `jws/internal/keyalg` (`keyalg.Candidates`), which everything in the tree calls directly. It works until the next major version and gets no fixes, and the way it picks algorithms must not change (the list still grows when an extension registers, since the tables are an input). Do NOT patch it. It is a one-line wrapper only because `keyalg` still picks the same way it did before deprecation; when that changes, copy the old code back into `AlgorithmsForKey` instead of letting the change through.
@@ -104,7 +104,7 @@ preserving them across Parse → Marshal → Parse.
 JSON Web Tokens per RFC 7519. Parse, sign, validate.
 
 - **Parse(s []byte, ...ParseOption) (Token, error)** — parse and optionally verify JWT
-- **ParseInsecure(s []byte, ...ParseOption) (Token, error)** — parse without verification/validation; rejects `WithVerify`, `WithValidate`, key options, and `WithVerifyOption`
+- **ParseInsecure(s []byte, ...ParseOption) (Token, error)** — parse without verification/validation; rejects `WithVerify`, `WithValidate`, key options, and `WithVerifyOption` except a wrapped `jws.WithStrictBase64`
 - **Sign(t Token, ...SignOption) ([]byte, error)** — sign token to compact serialization
 - **Validate(t Token, ...ValidateOption) error** — validate claims (exp, nbf, iat, iss, aud, etc.)
 - **Equal(t1, t2 Token) bool** — compare JSON representations recursively with object member order ignored; preserve array order and numeric precision. Registered times use the configured JSON format precision. Marshal/format errors compare unequal

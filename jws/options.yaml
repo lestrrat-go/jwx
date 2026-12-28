@@ -484,3 +484,22 @@ options:
       the protection the producer was trying to obtain by marking that
       extension critical. See the documentation on jws.WithCritExtension
       for details.
+
+  - ident: StrictBase64
+    interface: VerifyOption
+    argument_type: bool
+    comment: |
+      WithStrictBase64 selects canonical unpadded Base64url decoding for JWS
+      protected headers, signatures, and encoded payloads in Parse and Verify.
+      It rejects padding, line breaks, standard alphabet characters, and nonzero
+      trailing bits. The default and false use the configured decoder; true
+      bypasses it. Raw and detached payloads are unaffected. Direct JSON
+      unmarshaling, VerifyCompactFast, and jwsbb helpers do not accept this option.
+      For JWT parsing use jwt.WithVerifyOption(jws.WithStrictBase64(true));
+      the wrapper also applies to unverified parsing and disables fast verification.
+      VerifyCompactFast also permits some noncanonical spellings. Use Parse or
+      Verify with this option when canonical input is required.
+
+      The last repeated setting wins. This option does not change the encoder:
+      a custom encoder may emit input that strict decoding rejects, or produce
+      a different signing input during verification.

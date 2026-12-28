@@ -1363,7 +1363,7 @@ func parseCompact(buf []byte, storeProtectedHeaders bool) (*Message, error) {
 	}
 	parts[4] = buf
 
-	hdrbuf, err := base64.Decode(parts[0])
+	hdrbuf, err := base64.Decode(parts[0], false)
 	if err != nil {
 		return nil, fmt.Errorf(`failed to parse first part of compact form: %w`, err)
 	}
@@ -1373,17 +1373,17 @@ func parseCompact(buf []byte, storeProtectedHeaders bool) (*Message, error) {
 		return nil, fmt.Errorf(`failed to parse header JSON: %w`, err)
 	}
 
-	ivbuf, err := base64.Decode(parts[2])
+	ivbuf, err := base64.Decode(parts[2], false)
 	if err != nil {
 		return nil, fmt.Errorf(`failed to base64 decode iv: %w`, err)
 	}
 
-	ctbuf, err := base64.Decode(parts[3])
+	ctbuf, err := base64.Decode(parts[3], false)
 	if err != nil {
 		return nil, fmt.Errorf(`failed to base64 decode content: %w`, err)
 	}
 
-	tagbuf, err := base64.Decode(parts[4])
+	tagbuf, err := base64.Decode(parts[4], false)
 	if err != nil {
 		return nil, fmt.Errorf(`failed to base64 decode tag: %w`, err)
 	}

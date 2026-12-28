@@ -577,6 +577,14 @@ func WithVerify(v bool) ParseOption {
 //
 // For example, use `jwt.WithVerifyOption(jws.WithStrictECDSA(true))` to
 // enforce RFC 7518 ECDSA curve bindings during JWT verification.
+//
+// Wrap jws.WithStrictBase64(true) to require canonical unpadded Base64url
+// for JWS envelopes. This also applies to ParseInsecure and Parse with
+// WithVerify(false). Either value routes verification through the full JWS
+// parser; omit the option to retain fast-path eligibility. It does not
+// affect Base64 in claims, JWKs, JWE, or certificate chains. The separate
+// WithStrictBase64Encoding option controls fast-path eligibility and does
+// not override this JWS envelope policy.
 func WithVerifyOption(v jws.VerifyOption) ParseOption {
 	return &parseOption{option.New(identVerifyOption{}, v)}
 }
