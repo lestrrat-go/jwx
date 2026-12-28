@@ -27,7 +27,10 @@ const (
 
 type formatHint struct {
 	Payload    json.RawMessage `json:"payload"`    // Only in JWS
-	Signatures json.RawMessage `json:"signatures"` // Only in JWS
+	Signatures json.RawMessage `json:"signatures"` // Only in JWS (general JSON)
+	Signature  json.RawMessage `json:"signature"`  // Only in JWS (flattened JSON)
+	Protected  json.RawMessage `json:"protected"`  // Only in JWS/JWE JSON
+	Header     json.RawMessage `json:"header"`     // Only in JWS/JWE JSON
 	Ciphertext json.RawMessage `json:"ciphertext"` // Only in JWE
 	KeyType    json.RawMessage `json:"kty"`        // Only in JWK
 	Keys       json.RawMessage `json:"keys"`       // Only in JWKS
@@ -98,6 +101,13 @@ func GuessFormat(payload []byte) FormatKind {
 		return JWE
 	}
 	if h.Signatures != nil && h.Payload != nil {
+		return JWS
+	}
+	// Flattened JWS JSON (RFC 7515 section 7.2.2) carries a single
+	// "signature" instead of "signatures", and the payload is absent
+	// for a detached payload, so accept the protected/unprotected
+	// header as the second member instead.
+	if h.Signature != nil && (h.Payload != nil || h.Protected != nil || h.Header != nil) {
 		return JWS
 	}
 	return UnknownFormat
