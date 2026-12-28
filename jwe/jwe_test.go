@@ -70,6 +70,28 @@ func TestSanityCheck_JWEExamplePayload(t *testing.T) {
 	require.Equal(t, expected, []byte(examplePayload), "examplePayload OK")
 }
 
+func requireCompactJSONFields(t *testing.T, compact, parsed *jwe.Message) {
+	t.Helper()
+	protected, err := json.Marshal(compact.ProtectedHeaders())
+	require.NoError(t, err)
+	parsedProtected, err := json.Marshal(parsed.ProtectedHeaders())
+	require.NoError(t, err)
+	require.JSONEq(t, string(protected), string(parsedProtected))
+	require.Nil(t, compact.UnprotectedHeaders())
+	require.Nil(t, parsed.UnprotectedHeaders())
+	require.Equal(t, compact.AuthenticatedData(), parsed.AuthenticatedData())
+	require.Equal(t, compact.InitializationVector(), parsed.InitializationVector())
+	require.Equal(t, compact.CipherText(), parsed.CipherText())
+	require.Equal(t, compact.Tag(), parsed.Tag())
+	require.Len(t, compact.Recipients(), 1)
+	require.Len(t, parsed.Recipients(), 1)
+	require.Equal(t, compact.Recipients()[0].EncryptedKey(), parsed.Recipients()[0].EncryptedKey())
+	alg, ok := compact.Recipients()[0].Headers().Algorithm()
+	require.True(t, ok)
+	require.Equal(t, jwa.RSA_OAEP(), alg)
+	require.Empty(t, parsed.Recipients()[0].Headers().Keys())
+}
+
 func TestParse(t *testing.T) {
 	const s = `eyJhbGciOiJSU0EtT0FFUCIsImVuYyI6IkEyNTZHQ00ifQ.OKOawDo13gRp2ojaHV7LFpZcgV7T6DVZKTyKOMTYUmKoTCVJRgckCL9kiMT03JGeipsEdY3mx_etLbbWSrFr05kLzcSr4qKAq7YN7e9jwQRb23nfa6c9d-StnImGyFDbSv04uVuxIp5Zms1gNxKKK2Da14B8S4rzVRltdYwam_lDp5XnZAYpQdb76FdIKLaVmqgfwX7XWRxv2322i-vDxRfqNzo_tETKzpVLzfiwQyeyPGLBIO56YJ7eObdv0je81860ppamavo35UgoRdbYaBcoh9QcfylQr66oc6vFWXRcZ_ZT2LawVCWTIy3brGPi6UklfCpIMfIjf7iGdXKHzg.48V1_ALb6US04U3b.5eym8TW_c8SuK0ltJ3rpYIzOeDQz7TALvtu6UG9oMo4vpzs9tX_EFShS8iB7j6jiSdiwkIr3ajwQzaBtQD_A.XFBoMYUZodetZdvTiFvSkQ`
 	t.Run("Compact format", func(t *testing.T) {
@@ -125,7 +147,10 @@ func TestParse(t *testing.T) {
 
 		msg2, err := jwe.Parse(buf)
 		require.NoError(t, err, "Parsing JWE in JSON format should succeed")
-		require.Equal(t, msg, msg2, "messages should match")
+		requireCompactJSONFields(t, msg, msg2)
+		plaintext, err := jwe.Decrypt(buf, jwe.WithKey(jwa.RSA_OAEP(), &rsaPrivKey))
+		require.NoError(t, err)
+		require.Equal(t, examplePayload, string(plaintext))
 	})
 }
 
@@ -272,7 +297,10 @@ func TestParse_RSAES_OAEP_AES_GCM(t *testing.T) {
 
 		m2 := jwe.NewMessage()
 		require.NoError(t, json.Unmarshal(buf, m2), `json.Unmarshal should succeed`)
-		require.Equal(t, msg, m2, `messages should be the same after roundtrip`)
+		requireCompactJSONFields(t, msg, m2)
+		plaintext, err := jwe.Decrypt(buf, jwe.WithKey(jwa.RSA_OAEP(), rawkey))
+		require.NoError(t, err)
+		require.Equal(t, payload, string(plaintext))
 	})
 }
 
@@ -2058,19 +2086,9 @@ func TestMaxRecipients(t *testing.T) {
 	})
 }
 
-// TestDecryptIgnoresUnprotectedHeader pins PR #1769 — per RFC 7516 §5.3
-// only the protected header is integrity-checked, so algorithm parameters
-// (alg, enc, epk, p2s, p2c, iv, tag) MUST be sourced from the
-// protected/per-recipient header. Before the fix jwe.Decrypt merged the
-// unprotected header into the protected copy, so a tampered JWE whose
-// unprotected header overrode the real alg with a valid-but-different
-// value would cause decryption to fail (the merged alg no longer matched
-// the key). After the fix the unprotected header is ignored and decrypt
-// succeeds, recovering the original plaintext.
-//
-// Tampering leaves `protected` byte-identical so that AAD/tag verification
-// is unaffected — this isolates the merge bug from incidental AEAD failures.
-func TestDecryptIgnoresUnprotectedHeader(t *testing.T) {
+// TestDecryptRejectsDuplicateSharedHeader checks that a shared header
+// cannot repeat a protected name.
+func TestDecryptRejectsDuplicateSharedHeader(t *testing.T) {
 	privkey, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err, `rsa.GenerateKey should succeed`)
 
@@ -2089,26 +2107,18 @@ func TestDecryptIgnoresUnprotectedHeader(t *testing.T) {
 
 	var parsed map[string]any
 	require.NoError(t, json.Unmarshal(encrypted, &parsed), `freshly encrypted JWE should parse as JSON`)
-	// Use a valid-but-different registered algorithm. The real JWE was
-	// encrypted with RSA-OAEP; claim RSA1_5 in the unprotected header.
-	// Under the buggy merge this would clobber the real alg and
-	// decryptContent's algMatched loop would reject the mismatch. The
-	// fix ignores the unprotected header, so decrypt still succeeds.
+	// Add an algorithm in the shared header that duplicates the protected name.
 	parsed["unprotected"] = map[string]any{
 		"alg": jwa.RSA1_5().String(),
 	}
-	// Flattened JSON mirrors alg into a top-level per-recipient "header".
-	// Decrypt's alg-match loop checks recipient.Headers() first — if that
-	// still carries alg=RSA-OAEP the merged protected-header path never
-	// runs. Strip it so the alg lookup must reach the protected header.
+	// Leave only the protected and shared header locations.
 	delete(parsed, "header")
 
 	tampered, err := json.Marshal(parsed)
 	require.NoError(t, err, `re-marshaling tampered JWE should succeed`)
 
-	decrypted, err = jwe.Decrypt(tampered, jwe.WithKey(jwa.RSA_OAEP(), privkey))
-	require.NoError(t, err, `jwe.Decrypt must ignore unprotected-header overrides`)
-	require.Equal(t, []byte(payload), decrypted, `plaintext should still round-trip through the tampered JWE`)
+	_, err = jwe.Decrypt(tampered, jwe.WithKey(jwa.RSA_OAEP(), privkey))
+	require.Error(t, err, `jwe.Decrypt must reject duplicate headers`)
 }
 
 // TestDecryptRejectsAlgConflictBetweenProtectedAndPerRecipient pins
@@ -2121,10 +2131,8 @@ func TestDecryptIgnoresUnprotectedHeader(t *testing.T) {
 // header says something else. Decrypt must reject the message rather
 // than pick a winner.
 //
-// Compact JWE legitimately carries the same alg in both locations
-// (parseCompact synthesizes the per-recipient header by cloning
-// protected), so the check is "values must agree if both are present"
-// rather than strict disjointness — see TestDecryptCompactStillWorks.
+// Compact JWE has only the protected header on the wire; its synthetic
+// recipient projection does not count as another header location.
 func TestDecryptRejectsAlgConflictBetweenProtectedAndPerRecipient(t *testing.T) {
 	privkey, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err, `rsa.GenerateKey should succeed`)
@@ -2164,7 +2172,7 @@ func TestDecryptRejectsAlgConflictBetweenProtectedAndPerRecipient(t *testing.T) 
 	_, err = jwe.Decrypt(tampered, jwe.WithKey(jwa.RSA_OAEP(), privkey))
 	require.Error(t, err, `Decrypt must reject a JWE whose alg differs between protected and per-recipient headers`)
 	require.ErrorIs(t, err, jwe.DecryptError())
-	require.Contains(t, err.Error(), "differs between protected", `error should name the conflict`)
+	require.Contains(t, err.Error(), `header parameter "alg"`, `error should name the conflict`)
 }
 
 // TestDecryptKeySetSourcesAlgFromProtectedHeader pins that
@@ -2244,23 +2252,7 @@ func TestDecryptSubstepTypedErrors(t *testing.T) {
 		require.ErrorIs(t, err, jwe.MissingContentEncryptionError{}, `error should be programmatically matchable as jwe.MissingContentEncryptionError`)
 	})
 
-	t.Run("AlgorithmMismatchError when per-recipient alg differs from key alg", func(t *testing.T) {
-		// This test originally injected a per-recipient alg that
-		// differed from BOTH the caller's key alg and the
-		// integrity-protected alg. It expected AlgorithmMismatchError
-		// because the alg-match loop walked per-recipient first and
-		// tripped on the value-vs-caller comparison. With the
-		// disjointness check (RFC 7516 §7.2.1) added, that case is
-		// now diagnosed earlier as "alg differs between protected
-		// and per-recipient" — a more accurate framing of the
-		// underlying problem.
-		//
-		// AlgorithmMismatchError remains the correct typed error for
-		// the case where the message's alg (consistently declared)
-		// does not match the caller's WithKey alg. To exercise that
-		// in isolation we now mutate the integrity-protected alg
-		// instead of the per-recipient one, so disjointness is
-		// preserved and the mismatch surfaces against the caller.
+	t.Run("AlgorithmMismatchError when message alg differs from key alg", func(t *testing.T) {
 		privkey, err := rsa.GenerateKey(rand.Reader, 2048)
 		require.NoError(t, err, `rsa.GenerateKey should succeed`)
 
@@ -2276,10 +2268,7 @@ func TestDecryptSubstepTypedErrors(t *testing.T) {
 		var parsed map[string]any
 		require.NoError(t, json.Unmarshal(encrypted, &parsed), `freshly encrypted JWE should parse as JSON`)
 
-		// Rewrite both the protected and per-recipient alg consistently
-		// to the same different value. Disjointness is preserved
-		// (values agree); the mismatch fires against the caller's
-		// WithKey choice.
+		// Change only the protected alg so no header names overlap.
 		protectedRaw, err := base64.RawURLEncoding.DecodeString(parsed["protected"].(string))
 		require.NoError(t, err)
 		var protectedMap map[string]any
@@ -2288,9 +2277,7 @@ func TestDecryptSubstepTypedErrors(t *testing.T) {
 		newProtected, err := json.Marshal(protectedMap)
 		require.NoError(t, err)
 		parsed["protected"] = base64.RawURLEncoding.EncodeToString(newProtected)
-		parsed["header"] = map[string]any{
-			"alg": jwa.RSA1_5().String(),
-		}
+		delete(parsed, "header")
 
 		tampered, err := json.Marshal(parsed)
 		require.NoError(t, err, `re-marshaling tampered JWE should succeed`)

@@ -55,6 +55,11 @@ import (
 // you should execute the necessary checks or retrieval of keys, and
 // then send the key(s) to the sink:
 //
+// Decryption passes the original split headers to custom providers. Inspect
+// the protected, shared unprotected, and recipient headers as needed. The
+// algorithm sent to the sink must match the resolved message algorithm.
+// Shared and recipient headers are not authenticated by the content tag.
+//
 //	sink.Key(alg, key)
 //
 // These keys are then retrieved and tried for each recipient, until
@@ -130,12 +135,8 @@ func (kp *keySetProvider) selectKey(sink KeySink, key jwk.Key, r Recipient, msg 
 		return nil
 	}
 
-	// The JWK has no "alg" — common for IdP-published encryption keys.
-	// Fall back to the recipient's declared "alg" (per-recipient header,
-	// then protected header), matching the preference order used when
-	// jwe.Decrypt verifies the chosen key's algorithm against the message.
-	// jwe.Decrypt re-checks agreement before use, so trusting the header
-	// alg here does not widen the attack surface.
+	// Decrypt supplies the resolved header as r.Headers() for key-set
+	// selection, then checks the chosen algorithm again before use.
 	for _, hdr := range []Headers{r.Headers(), msg.ProtectedHeaders()} {
 		if hdr == nil {
 			continue

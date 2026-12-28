@@ -56,19 +56,15 @@ type KeyIDer interface {
 //
 // Library contract for implementers (read carefully):
 //
-//   - The library has already verified that the wire-level `alg` is
-//     consistent across the protected header and per-recipient header
-//     (RFC 7516 §7.2.1 disjointness). Your DecryptKey is invoked with
-//     the alg the library has decided to use for this attempt.
+//   - The library checks that header names are disjoint across the protected,
+//     shared unprotected, and per-recipient objects. DecryptKey receives the
+//     resolved algorithm for this attempt.
 //   - The library has NOT validated key-shape-vs-alg compatibility for
 //     your custom decrypter. You receive the raw recipient and message;
-//     headers are split between protected (signed/integrity-protected)
-//     and per-recipient (unprotected). If you read a value from the
-//     unprotected per-recipient header for a security decision, you
-//     must enforce its consistency with the protected header yourself
-//     — the standard built-in decrypters route through a merged-headers
-//     helper that performs this check, but DecryptKey receives the
-//     unmerged inputs.
+//     headers retain their original placement. A custom decrypter must inspect
+//     the shared unprotected header as well as the protected and recipient
+//     headers when it needs algorithm parameters. Unprotected values are not
+//     authenticated by the content tag.
 //   - Returning a non-nil error short-circuits this recipient. Returning
 //     nil bytes with nil error is treated as "decryption failed" by the
 //     dispatcher (use a non-nil error for clarity).
@@ -137,6 +133,10 @@ type stdRecipient struct {
 	//    BASE64URL(JWE Encrypted Key) when the JWE Encrypted Key value is
 	//    non-empty; otherwise, it MUST be absent.
 	encryptedKey []byte
+
+	// synthetic marks the compatibility projection made by the parser.
+	synthetic bool
+	wireNames map[string]struct{}
 }
 
 // Message contains the entire encrypted JWE message. You should not
@@ -241,7 +241,9 @@ type Message struct {
 
 	// These two fields below are not available for the public consumers of this object.
 	// rawProtectedHeaders stores the original protected header buffer
-	rawProtectedHeaders []byte
+	rawProtectedHeaders    []byte
+	protectedHeaderNames   map[string]struct{}
+	unprotectedHeaderNames map[string]struct{}
 	// storeProtectedHeaders is a hint to be used in UnmarshalJSON().
 	// When this flag is true, UnmarshalJSON() will populate the
 	// rawProtectedHeaders field

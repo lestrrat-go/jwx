@@ -3,6 +3,7 @@ package jwe
 import (
 	"bytes"
 	"cmp"
+	"encoding/json/jsontext"
 	"fmt"
 	"slices"
 
@@ -50,6 +51,19 @@ func (r *stdRecipient) UnmarshalJSON(buf []byte) error {
 	}
 
 	r.headers = proxy.Headers
+	var fields struct {
+		Header json.RawMessage `json:"header"`
+	}
+	if err := json.Unmarshal(buf, &fields); err != nil {
+		return err
+	}
+	if len(fields.Header) > 0 {
+		var err error
+		r.wireNames, err = headerWireNames(fields.Header)
+		if err != nil {
+			return err
+		}
+	}
 	decoded, err := base64.DecodeString(proxy.EncryptedKey)
 	if err != nil {
 		return fmt.Errorf(`failed to decode "encrypted_key": %w`, err)
@@ -257,9 +271,28 @@ func (m *Message) MarshalJSON() ([]byte, error) {
 	}
 
 	if recipients := m.Recipients(); len(recipients) > 0 {
+		var wireRecipients []Recipient
+		for i, r := range recipients {
+			synthetic, ok := r.(*stdRecipient)
+			if !ok || !synthetic.synthetic {
+				continue
+			}
+			if err := m.validateSyntheticRecipient(synthetic); err != nil {
+				return nil, err
+			}
+			if len(recipients) > 1 {
+				if wireRecipients == nil {
+					wireRecipients = slices.Clone(recipients)
+				}
+				wireRecipients[i] = &stdRecipient{headers: NewHeaders(), encryptedKey: synthetic.encryptedKey}
+			}
+		}
 		if len(recipients) == 1 { // Use flattened format
 			if hdrs := recipients[0].Headers(); hdrs != nil {
 				var skipHeaders bool
+				if recipient, ok := recipients[0].(*stdRecipient); ok && recipient.synthetic {
+					skipHeaders = true
+				}
 				if zeroer, ok := hdrs.(isZeroer); ok {
 					if zeroer.isZero() {
 						skipHeaders = true
@@ -283,6 +316,9 @@ func (m *Message) MarshalJSON() ([]byte, error) {
 				fields = append(fields, jsonKV{Key: EncryptedKeyKey, Value: v})
 			}
 		} else {
+			if wireRecipients != nil {
+				recipients = wireRecipients
+			}
 			v, err := marshalField(recipients)
 			if err != nil {
 				return nil, fmt.Errorf(`failed to encode %s field: %w`, RecipientsKey, err)
@@ -330,7 +366,44 @@ func (m *Message) MarshalJSON() ([]byte, error) {
 	return ret, nil
 }
 
+func (m *Message) validateSyntheticRecipient(r *stdRecipient) error {
+	if m.protectedHeaders == nil || r.headers == nil {
+		return fmt.Errorf(`synthetic recipient headers differ from protected headers`)
+	}
+	projection, err := m.protectedHeaders.Clone()
+	if err != nil {
+		return fmt.Errorf(`failed to clone protected headers: %w`, err)
+	}
+	if err := projection.Remove(ContentEncryptionKey); err != nil {
+		return err
+	}
+	want, err := json.Marshal(projection)
+	if err != nil {
+		return err
+	}
+	got, err := json.Marshal(r.headers)
+	if err != nil {
+		return err
+	}
+	wantJSON, gotJSON := jsontext.Value(want), jsontext.Value(got)
+	if err := wantJSON.Format(jsontext.ReorderRawObjects(true)); err != nil {
+		return err
+	}
+	if err := gotJSON.Format(jsontext.ReorderRawObjects(true)); err != nil {
+		return err
+	}
+	if !bytes.Equal(wantJSON, gotJSON) {
+		return fmt.Errorf(`synthetic recipient headers differ from protected headers`)
+	}
+	return nil
+}
+
 func (m *Message) UnmarshalJSON(buf []byte) error {
+	m.recipients = nil
+	m.protectedHeaderNames = nil
+	m.unprotectedHeaderNames = nil
+	m.unprotectedHeaders = nil
+	m.rawProtectedHeaders = nil
 	var proxy messageMarshalProxy
 	proxy.UnprotectedHeaders = NewHeaders()
 
@@ -340,8 +413,10 @@ func (m *Message) UnmarshalJSON(buf []byte) error {
 
 	// Get the string value
 	var protectedHeadersStr string
-	if err := json.Unmarshal(proxy.ProtectedHeaders, &protectedHeadersStr); err != nil {
-		return fmt.Errorf(`failed to decode protected headers (1): %w`, err)
+	if len(proxy.ProtectedHeaders) > 0 {
+		if err := json.Unmarshal(proxy.ProtectedHeaders, &protectedHeadersStr); err != nil {
+			return fmt.Errorf(`failed to decode protected headers (1): %w`, err)
+		}
 	}
 
 	// It's now in _quoted_ base64 string. Decode it
@@ -349,16 +424,33 @@ func (m *Message) UnmarshalJSON(buf []byte) error {
 	if err != nil {
 		return fmt.Errorf(`failed to base64 decoded protected headers buffer: %w`, err)
 	}
+	if len(proxy.ProtectedHeaders) > 0 && len(protectedHeadersRaw) == 0 {
+		return fmt.Errorf(`failed to decode protected headers (2): empty header`)
+	}
 
 	h := NewHeaders()
-	if err := json.Unmarshal(protectedHeadersRaw, h); err != nil {
-		return fmt.Errorf(`failed to decode protected headers (2): %w`, err)
+	if len(protectedHeadersRaw) > 0 {
+		if err := json.Unmarshal(protectedHeadersRaw, h); err != nil {
+			return fmt.Errorf(`failed to decode protected headers (2): %w`, err)
+		}
+	}
+	var rawFields struct {
+		Unprotected json.RawMessage `json:"unprotected"`
+	}
+	if err := json.Unmarshal(buf, &rawFields); err != nil {
+		return err
+	}
+	if len(rawFields.Unprotected) > 0 {
+		m.unprotectedHeaderNames, err = headerWireNames(rawFields.Unprotected)
+		if err != nil {
+			return err
+		}
 	}
 
 	// if this were a flattened message, we would see a "header" and "ciphertext"
 	// field. TODO: do both of these conditions need to meet, or just one?
 	if proxy.Headers != nil || len(proxy.EncryptedKey) > 0 {
-		recipient := NewRecipient()
+		recipient := &stdRecipient{headers: NewHeaders()}
 
 		// `"headers"` could be empty. If that's the case, just skip the
 		// following unmarshaling step
@@ -370,6 +462,10 @@ func (m *Message) UnmarshalJSON(buf []byte) error {
 
 			if err := recipient.SetHeaders(hdrs); err != nil {
 				return fmt.Errorf(`failed to set new headers: %w`, err)
+			}
+			recipient.wireNames, err = headerWireNames(proxy.Headers)
+			if err != nil {
+				return err
 			}
 		}
 
@@ -436,7 +532,7 @@ func (m *Message) UnmarshalJSON(buf []byte) error {
 	m.protectedHeaders = h
 	if m.storeProtectedHeaders {
 		// this is later used for decryption
-		m.rawProtectedHeaders = base64.Encode(protectedHeadersRaw)
+		m.rawProtectedHeaders = []byte(protectedHeadersStr)
 	}
 
 	if iz, ok := proxy.UnprotectedHeaders.(isZeroer); ok {
@@ -448,6 +544,19 @@ func (m *Message) UnmarshalJSON(buf []byte) error {
 	if len(m.recipients) == 0 {
 		if err := m.makeDummyRecipient(proxy.EncryptedKey, m.protectedHeaders); err != nil {
 			return fmt.Errorf(`failed to setup recipient: %w`, err)
+		}
+	}
+	needsNames := len(m.unprotectedHeaderNames) > 0
+	for _, recipient := range m.recipients {
+		if r, ok := recipient.(*stdRecipient); ok && len(r.wireNames) > 0 {
+			needsNames = true
+			break
+		}
+	}
+	if needsNames && len(protectedHeadersRaw) > 0 {
+		m.protectedHeaderNames, err = headerWireNames(protectedHeadersRaw)
+		if err != nil {
+			return err
 		}
 	}
 
@@ -475,6 +584,7 @@ func (m *Message) makeDummyRecipient(enckeybuf string, protected Headers) error 
 		&stdRecipient{
 			headers:      hdrs,
 			encryptedKey: enckey,
+			synthetic:    true,
 		},
 	}); err != nil {
 		return fmt.Errorf(`failed to set %s: %w`, RecipientsKey, err)
