@@ -87,6 +87,17 @@ func TestHeaderUnionProducerConsumer(t *testing.T) {
 		require.True(t, decrypterCalled)
 	})
 
+	t.Run("key algorithm must match the resolved header", func(t *testing.T) {
+		otherKey, err := jwk.Import[jwk.Key](key)
+		require.NoError(t, err)
+		require.NoError(t, otherKey.Set(jwk.KeyIDKey, "key-1"))
+		require.NoError(t, otherKey.Set(jwk.AlgorithmKey, jwa.A256KW()))
+		otherSet := jwk.NewSet()
+		require.NoError(t, otherSet.AddKey(otherKey))
+		_, err = jwe.Decrypt(wire, jwe.WithKeySet(otherSet))
+		require.ErrorIs(t, err, jwe.AlgorithmMismatchError{})
+	})
+
 	t.Run("duplicate names fail before providers", func(t *testing.T) {
 		var obj map[string]json.RawMessage
 		require.NoError(t, json.Unmarshal(wire, &obj))
@@ -242,7 +253,7 @@ func TestHeaderUnionParameterLocations(t *testing.T) {
 		emptyProtected bool
 	}{
 		{"protected algorithm", 0, 1, 2, false},
-		{"recipient algorithm", 2, 0, 1, false},
+		{"recipient algorithm", 2, 0, 0, false},
 		{"omitted protected", 1, 2, 1, false},
 		{"encoded empty protected", 1, 2, 1, true},
 	} {
