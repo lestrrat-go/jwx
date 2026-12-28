@@ -395,7 +395,18 @@ source: [examples/jwe_decrypt_with_key_example_test.go](https://github.com/jwx-g
 
 ## Decrypting using a JWKS
 
-To decrypt a payload using JWKS, the JWE's `kid` header selects a key from the set; the key's `alg` field (when present) is used for the decrypt-time dispatch. When the JWK lacks `alg`, the recipient's `alg` header (per-recipient first, then protected) is used as a fallback — `jwe.Decrypt` re-checks the chosen `alg` against the integrity-protected protected header before any cryptographic call (RFC 7516 §7.2.1).
+To decrypt a payload using JWKS, the JWE's `kid` selects a key from the set. When a JWK has no `alg`, the algorithm
+comes from the recipient's combined JWE headers. `jwe.Decrypt` checks the selected algorithm against that combined
+header before decryption.
+
+For each recipient, `jwe.Decrypt` reads the protected, shared unprotected, and recipient headers as one set of
+parameters. The same name cannot occur in more than one of those objects, even when the values match. A successful
+decryption does not authenticate the shared or recipient headers. Inspect `Message.ProtectedHeaders()` when a
+parameter must be authenticated.
+
+Older jwx versions could produce JSON with duplicate parameters across header objects. Re-encrypt such messages before
+upgrading, or read them with a compatible older version. Decryption now uses the original encoded protected member as
+authenticated data. Messages whose tags depend on a normalized encoding of that member also need re-encryption.
 
 For more discussion on why `alg` cannot be inferred from the key alone, see "[Why don't you automatically infer the algorithm for `jws.Verify`?](99-faq.md#why-dont-you-automatically-infer-the-algorithm-for-jwsverify-)" — the same reasoning applies to `jwe.Decrypt()`.
 

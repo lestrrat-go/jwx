@@ -542,20 +542,93 @@ func (dc *decryptContext) DecryptMessage(buf []byte) ([]byte, error) {
 		}
 	}
 
-	// Clone the shared (top-level) protected header as our working copy.
-	// We deliberately do NOT merge msg.unprotectedHeaders (the shared,
-	// top-level *unprotected* header) here: it is never covered by the
-	// AEAD tag, so it must not contribute algorithm parameters.
-	//
-	// Per-recipient unprotected headers are a separate case — RFC 7516
-	// §5.3 explicitly permits them to carry recipient-specific algorithm
-	// parameters (alg, epk, p2s, p2c, iv, tag, apu, apv, …), and
-	// decryptContent merges recipient.Headers() onto this base below.
-	// That merge is bounded by WithMaxRecipients and, for PBES2, by
-	// WithMaxPBES2Count (applied per recipient).
-	h, err := msg.protectedHeaders.Clone()
+	sharedNames := headerNames(msg.unprotectedHeaders, msg.unprotectedHeaderNames)
+	var protectedNames map[string]struct{}
+	if len(sharedNames) > 0 || msg.protectedHeaderNames != nil {
+		protectedNames = headerNames(msg.protectedHeaders, msg.protectedHeaderNames)
+	}
+	if err := checkHeaderOverlap(protectedNames, sharedNames); err != nil {
+		return nil, makeDecryptError("%w", err)
+	}
+	protected, err := snapshotHeaders(msg.protectedHeaders)
 	if err != nil {
-		return nil, fmt.Errorf(`jwe.Decrypt: failed to copy protected headers: %w`, err)
+		return nil, fmt.Errorf(`failed to snapshot protected headers: %w`, err)
+	}
+	var unprotected Headers
+	if msg.unprotectedHeaders != nil {
+		unprotected, err = snapshotHeaders(msg.unprotectedHeaders)
+		if err != nil {
+			return nil, fmt.Errorf(`failed to snapshot shared headers: %w`, err)
+		}
+	}
+	shared, err := mergeHeaderSources(protected, unprotected)
+	if err != nil {
+		return nil, err
+	}
+	var errorsOne [1]error
+	var resolvedOne [1]Headers
+	recipientErrors := errorsOne[:]
+	resolved := resolvedOne[:]
+	if len(msg.recipients) != 1 {
+		recipientErrors = make([]error, len(msg.recipients))
+		resolved = make([]Headers, len(msg.recipients))
+	}
+	compression, hasCompression := protected.Compression()
+	var commonEnc jwa.ContentEncryptionAlgorithm
+	var hasCommonEnc bool
+	for i, recipient := range msg.recipients {
+		if err := dc.ctx.Err(); err != nil {
+			return nil, makeDecryptError(`%w`, err)
+		}
+		rh := recipient.Headers()
+		var names map[string]struct{}
+		if r, ok := recipient.(*stdRecipient); ok && r.synthetic {
+			rh = nil
+		} else if r, ok := recipient.(*stdRecipient); ok {
+			names = headerNames(rh, r.wireNames)
+		} else {
+			names = headerNames(rh, nil)
+		}
+		if err := checkHeaderOverlap(protectedNames, names); err != nil {
+			recipientErrors[i] = err
+			continue
+		}
+		if err := checkHeaderOverlap(sharedNames, names); err != nil {
+			recipientErrors[i] = err
+			continue
+		}
+		if rh != nil {
+			rh, err = snapshotHeaders(rh)
+			if err != nil {
+				recipientErrors[i] = err
+				continue
+			}
+		}
+		resolved[i], err = mergeHeaderSources(shared, rh)
+		if err != nil {
+			recipientErrors[i] = err
+			continue
+		}
+		_, hasAlg := shared.Algorithm()
+		if !hasAlg && rh != nil {
+			_, hasAlg = rh.Algorithm()
+		}
+		if !hasAlg {
+			recipientErrors[i] = fmt.Errorf(`missing "alg" header`)
+			continue
+		}
+		enc, hasEnc := shared.ContentEncryption()
+		if !hasEnc && rh != nil {
+			enc, hasEnc = rh.ContentEncryption()
+		}
+		if hasEnc {
+			if hasCommonEnc && commonEnc != enc {
+				return nil, makeDecryptError("recipients have different content encryption algorithms")
+			}
+			commonEnc, hasCommonEnc = enc, true
+		} else {
+			recipientErrors[i] = decryptError{fmt.Errorf(`jwe.Decrypt: %w`, MissingContentEncryptionError{})}
+		}
 	}
 
 	var aad []byte
@@ -564,7 +637,7 @@ func (dc *decryptContext) DecryptMessage(buf []byte) ([]byte, error) {
 	}
 
 	var computedAad []byte
-	if len(msg.rawProtectedHeaders) > 0 {
+	if msg.storeProtectedHeaders {
 		computedAad = msg.rawProtectedHeaders
 	} else {
 		// this is probably not required once msg.Decrypt is deprecated
@@ -575,19 +648,11 @@ func (dc *decryptContext) DecryptMessage(buf []byte) ([]byte, error) {
 		}
 	}
 
-	// for each recipient, attempt to match the key providers
-	// if we have no recipients, pretend like we only have one
+	// The parser creates a synthetic recipient when none appears on the wire.
 	recipients := msg.recipients
-	if len(recipients) == 0 {
-		r := NewRecipient()
-		if err := r.SetHeaders(msg.protectedHeaders); err != nil {
-			return nil, fmt.Errorf(`jwe.Decrypt: failed to set headers to recipient: %w`, err)
-		}
-		recipients = append(recipients, r)
-	}
 
 	errs := make([]error, 0, len(recipients))
-	for _, recipient := range recipients {
+	for i, recipient := range recipients {
 		// Honor caller's deadline between recipients. Without this
 		// check, a hostile JWE with many recipients keeps the loop
 		// running long after the deadline. Symmetric with the
@@ -596,7 +661,11 @@ func (dc *decryptContext) DecryptMessage(buf []byte) ([]byte, error) {
 			return nil, makeDecryptError(`%w`, err)
 		}
 
-		decrypted, err := dc.tryRecipient(msg, recipient, h, aad, computedAad)
+		if recipientErrors[i] != nil {
+			errs = append(errs, makeRecipientError(recipientErrors[i]))
+			continue
+		}
+		decrypted, err := dc.tryRecipient(msg, recipient, resolved[i], hasCompression && compression == jwa.Deflate(), aad, computedAad)
 		if err != nil {
 			errs = append(errs, makeRecipientError(err))
 			continue
@@ -636,7 +705,7 @@ func joinDecryptErrors(errs []error) error {
 	return errors.Join(kept...)
 }
 
-func (dc *decryptContext) tryRecipient(msg *Message, recipient Recipient, protectedHeaders Headers, aad, computedAad []byte) ([]byte, error) {
+func (dc *decryptContext) tryRecipient(msg *Message, recipient Recipient, protectedHeaders Headers, compressed bool, aad, computedAad []byte) ([]byte, error) {
 	var tried int
 	var attemptErrors []error
 	for i, kp := range dc.keyProviders {
@@ -646,7 +715,12 @@ func (dc *decryptContext) tryRecipient(msg *Message, recipient Recipient, protec
 		}
 
 		var sink algKeySink
-		fetchErr := kp.FetchKeys(dc.ctx, &sink, recipient, msg)
+		var fetchErr error
+		if set, ok := kp.(*keySetProvider); ok {
+			fetchErr = set.FetchKeys(dc.ctx, &sink, &stdRecipient{headers: protectedHeaders}, msg)
+		} else {
+			fetchErr = kp.FetchKeys(dc.ctx, &sink, recipient, msg)
+		}
 		if err := dc.ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -673,7 +747,7 @@ func (dc *decryptContext) tryRecipient(msg *Message, recipient Recipient, protec
 			alg := pair.alg.(jwa.KeyEncryptionAlgorithm)
 			key := pair.key
 
-			decrypted, err := dc.decryptContent(msg, alg, key, recipient, protectedHeaders, aad, computedAad)
+			decrypted, err := dc.decryptContent(msg, alg, key, recipient, protectedHeaders, compressed, aad, computedAad)
 			if err != nil {
 				attemptErrors = append(attemptErrors, err)
 				continue
@@ -696,7 +770,7 @@ func (dc *decryptContext) tryRecipient(msg *Message, recipient Recipient, protec
 	return nil, fmt.Errorf(`tried %d keys, but failed to match any of the keys with recipient`, tried)
 }
 
-func (dc *decryptContext) decryptContent(msg *Message, alg jwa.KeyEncryptionAlgorithm, key any, recipient Recipient, protectedHeaders Headers, aad, computedAad []byte) ([]byte, error) {
+func (dc *decryptContext) decryptContent(msg *Message, alg jwa.KeyEncryptionAlgorithm, key any, recipient Recipient, protectedHeaders Headers, compressed bool, aad, computedAad []byte) ([]byte, error) {
 	if isKeyAlgorithmDisabled(alg) {
 		return nil, decryptError{fmt.Errorf(`jwe.Decrypt: key encryption algorithm %q is disabled by jwe.WithDisabledKeyAlgorithms`, alg)}
 	}
@@ -708,84 +782,22 @@ func (dc *decryptContext) decryptContent(msg *Message, alg jwa.KeyEncryptionAlgo
 		key = raw
 	}
 
-	ce, ok := msg.protectedHeaders.ContentEncryption()
+	ce, ok := protectedHeaders.ContentEncryption()
 	if !ok {
 		return nil, decryptError{fmt.Errorf(`jwe.Decrypt: %w`, MissingContentEncryptionError{})}
 	}
 
-	// RFC 7516 §7.2.1 requires header parameter names to be disjoint
-	// across the protected, shared-unprotected, and per-recipient
-	// header locations. For "alg" specifically, allowing protected
-	// and per-recipient headers to declare conflicting values is an
-	// algorithm-confusion vector: an attacker who can rewrite the
-	// per-recipient (unprotected) location can claim a different alg
-	// than the integrity-protected one, and the alg-match loop below
-	// would silently break on whichever it sees first.
-	//
-	// Compact-form JWE legitimately has the same alg value in both
-	// places — parseCompact synthesizes a per-recipient header by
-	// cloning the protected header (minus enc), so a strict-disjoint
-	// check would reject every compact JWE. We therefore allow the
-	// duplication when the values agree, and reject only when they
-	// disagree. The shared unprotected header is ignored elsewhere
-	// in this function (see comment at the top) and so does not
-	// participate here either.
-	if rh := recipient.Headers(); rh != nil {
-		if recipAlg, recipHas := rh.Algorithm(); recipHas {
-			if protectedAlg, protectedHas := protectedHeaders.Algorithm(); protectedHas && protectedAlg != recipAlg {
-				return nil, decryptError{fmt.Errorf(`jwe.Decrypt: malformed JWE — "alg" header value differs between protected (%q) and per-recipient (%q) headers (RFC 7516 §7.2.1)`, protectedAlg, recipAlg)}
-			}
-		}
+	declaredAlg, ok := protectedHeaders.Algorithm()
+	if !ok {
+		return nil, fmt.Errorf(`jwe.Decrypt: missing "alg" header`)
 	}
-
-	// The "alg" header can be in either protected or per-recipient
-	// headers. With disjointness enforced above, only one location can
-	// have it, so iteration order does not affect security; we keep
-	// per-recipient first to match the historical preference for
-	// recipient-specific algs in multi-recipient JWE.
-	var algMatched bool
-	for _, hdr := range []Headers{recipient.Headers(), protectedHeaders} {
-		v, ok := hdr.Algorithm()
-		if !ok {
-			continue
-		}
-
-		if v == alg {
-			algMatched = true
-			break
-		}
-		// if we found something but didn't match, it's a failure
-		return nil, decryptError{fmt.Errorf(`jwe.Decrypt: %w`, AlgorithmMismatchError{Expected: alg, Got: v})}
+	if declaredAlg != alg {
+		return nil, decryptError{fmt.Errorf(`jwe.Decrypt: %w`, AlgorithmMismatchError{Expected: alg, Got: declaredAlg})}
 	}
-	if !algMatched {
-		return nil, fmt.Errorf(`jwe.Decrypt: failed to find "alg" header in either protected or per-recipient headers`)
+	if jwebb.IsHPKE(alg.String()) && protectedHeaders.Has(PSKIDKey) {
+		return nil, fmt.Errorf(`jwe.Decrypt: HPKE does not support %q`, PSKIDKey)
 	}
-	if jwebb.IsHPKE(alg.String()) {
-		for _, h := range []Headers{msg.protectedHeaders, msg.unprotectedHeaders, recipient.Headers()} {
-			if h != nil && h.Has(PSKIDKey) {
-				return nil, fmt.Errorf(`jwe.Decrypt: HPKE does not support %q`, PSKIDKey)
-			}
-		}
-	}
-
-	// Merge protected and per-recipient headers for algorithm-specific param extraction.
-	// When recipient headers are empty (common in compact format), skip the
-	// expensive Clone+Merge and use protected headers directly.
-	var h2 Headers
-	recipientHdrs := recipient.Headers()
-	if iz, ok := recipientHdrs.(isZeroer); ok && iz.isZero() {
-		h2 = protectedHeaders
-	} else {
-		var err error
-		h2, err = protectedHeaders.Clone()
-		if err != nil {
-			return nil, fmt.Errorf(`jwe.Decrypt: failed to copy headers (1): %w`, err)
-		}
-		h2, err = h2.Merge(recipientHdrs)
-		if err != nil {
-			return nil, fmt.Errorf(`jwe.Decrypt: failed to merge headers: %w`, err)
-		}
-	}
+	h2 := protectedHeaders
 
 	// Create content cipher (needed by RSA-1.5 for key size, and for content decryption)
 	contentCipher, err := jwebb.CreateContentCipher(ce.String())
@@ -820,7 +832,7 @@ func (dc *decryptContext) decryptContent(msg *Message, alg jwa.KeyEncryptionAlgo
 	// Read compression only from the protected header. The "zip" header in
 	// the unprotected/per-recipient header is not covered by the AEAD, so
 	// honoring it would let an attacker flip post-decryption decompression.
-	if v, ok := protectedHeaders.Compression(); ok && v == jwa.Deflate() {
+	if compressed {
 		buf, err := uncompress(plaintext, dc.maxDecompressBufferSize)
 		if err != nil {
 			return nil, fmt.Errorf(`jwe.Decrypt: failed to uncompress payload: %w`, err)
@@ -1139,6 +1151,12 @@ func (ec *encryptContext) EncryptMessage(payload []byte, cek []byte) ([]byte, er
 			if err := recipients[0].SetHeaders(NewHeaders()); err != nil {
 				return nil, fmt.Errorf(`failed to clear per-recipient headers after merging: %w`, err)
 			}
+		} else {
+			for i, recipient := range recipients {
+				if err := checkHeaderOverlap(headerNames(protected, nil), headerNames(recipient.Headers(), nil)); err != nil {
+					return nil, fmt.Errorf(`recipient %d: %w`, i, err)
+				}
+			}
 		}
 	}
 
@@ -1392,6 +1410,7 @@ func parseCompact(buf []byte, storeProtectedHeaders bool) (*Message, error) {
 	if storeProtectedHeaders {
 		// This is later used for decryption.
 		m.rawProtectedHeaders = parts[0]
+		m.storeProtectedHeaders = true
 	}
 
 	return m, nil

@@ -204,9 +204,9 @@ func WithKey(alg jwa.KeyAlgorithm, key any, options ...WithKeySuboption) Encrypt
 }
 
 // WithKeySet specifies a JWKS (jwk.Set) to use for decryption. The
-// recipient's protected/per-recipient `kid` header selects a key from
-// the set, and the key's `alg` (or, when the JWK lacks `alg`, the
-// recipient's declared `alg`) drives the decrypt-time dispatch.
+// recipient's combined protected, shared unprotected, and per-recipient
+// `kid` header selects a key from the set. The key's `alg` (or, when the
+// JWK lacks `alg`, the combined header's `alg`) drives decryption.
 //
 // By default WithKeySet requires the JWE to carry a `kid` header that
 // matches a key in the set. Pass `WithRequireKid(false)` to fall back
@@ -217,14 +217,9 @@ func WithKey(alg jwa.KeyAlgorithm, key any, options ...WithKeySuboption) Encrypt
 //
 // Security caveats:
 //
-//   - The recipient's per-recipient header is unprotected. When the
-//     selected JWK has no `alg`, the keyset provider falls back to
-//     the per-recipient `alg`, then the protected header's `alg`.
-//     `jwe.Decrypt` re-checks `alg` against the integrity-protected
-//     protected header before any cryptographic call (RFC 7516
-//     §7.2.1 disjointness) — see the active prior
-//     `jwe-keyset-alg-confusion-blocked` for the full attack-tree
-//     analysis.
+//   - Shared and per-recipient headers are not authenticated by the content
+//     tag. When a parameter must be authenticated, use WithMessage and
+//     inspect Message.ProtectedHeaders before using the plaintext.
 //   - For untrusted issuers, prefer narrowing the keyset to keys
 //     already typed for the expected algorithm rather than relying
 //     on the header-fallback path.
