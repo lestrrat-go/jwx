@@ -697,6 +697,13 @@ func (dc *decryptContext) tryRecipient(msg *Message, recipient Recipient, protec
 }
 
 func (dc *decryptContext) decryptContent(msg *Message, alg jwa.KeyEncryptionAlgorithm, key any, recipient Recipient, protectedHeaders Headers, aad, computedAad []byte) ([]byte, error) {
+	if jwebb.IsHPKE(alg.String()) {
+		for _, h := range []Headers{msg.protectedHeaders, msg.unprotectedHeaders, recipient.Headers()} {
+			if h != nil && h.Has(PSKIDKey) {
+				return nil, fmt.Errorf(`jwe.Decrypt: HPKE does not support %q`, PSKIDKey)
+			}
+		}
+	}
 	if isKeyAlgorithmDisabled(alg) {
 		return nil, decryptError{fmt.Errorf(`jwe.Decrypt: key encryption algorithm %q is disabled by jwe.WithDisabledKeyAlgorithms`, alg)}
 	}
@@ -1011,6 +1018,15 @@ func freeRecipientSlice(rs []Recipient) []Recipient {
 }
 
 func (ec *encryptContext) EncryptMessage(payload []byte, cek []byte) ([]byte, error) {
+	for _, builder := range ec.builders {
+		if jwebb.IsHPKE(builder.alg.String()) {
+			for _, h := range []Headers{ec.protected, builder.headers} {
+				if h != nil && h.Has(PSKIDKey) {
+					return nil, fmt.Errorf(`jwe.Encrypt: HPKE does not support %q`, PSKIDKey)
+				}
+			}
+		}
+	}
 	// Get protected headers from pool and copy contents from context.
 	// We use the concrete *stdHeaders type to enable lock-free field
 	// access since pool-obtained headers are not shared.

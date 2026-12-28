@@ -24,6 +24,9 @@ For post-quantum JWE, prefer HPKE via [hpkepq](../docs/10-extensions.md#post-qua
 JOSE working group's HPKE post-quantum draft, while mlkem follows an older draft whose later revisions removed JOSE.
 Both extensions are experimental, and their keys and messages are incompatible.
 
+HPKE uses base mode. Encryption and decryption reject an HPKE message containing a `psk_id` header;
+pre-shared key mode is not supported.
+
 ## Supported content encryption algorithms
 
 | Algorithm                   | Constant in [jwa](../jwa) | Required CEK length |
