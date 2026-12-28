@@ -36,6 +36,11 @@ func GenerateUnmarshalCases(o *codegen.Output, cfg CaseConfig, decodeCtxExpr str
 			o.L("if err := json.AssignNextBytesToken(&%s.%s, dec); err != nil {", recv, f.Name(false))
 			o.L("return fmt.Errorf(`failed to decode value for key %%s: %%w`, %s, err)", keyName)
 			o.L("}")
+			if keyName == "PSKIDKey" && f.Name(false) == "pskID" {
+				o.L("if %s.%s == nil {", recv, f.Name(false))
+				o.L("%s.%s = []byte{}", recv, f.Name(false))
+				o.L("}")
+			}
 		} else if f.Type() == "jwk.Key" {
 			o.L("case %s:", keyName)
 			o.L("raw, err := dec.ReadValue()")

@@ -697,13 +697,6 @@ func (dc *decryptContext) tryRecipient(msg *Message, recipient Recipient, protec
 }
 
 func (dc *decryptContext) decryptContent(msg *Message, alg jwa.KeyEncryptionAlgorithm, key any, recipient Recipient, protectedHeaders Headers, aad, computedAad []byte) ([]byte, error) {
-	if jwebb.IsHPKE(alg.String()) {
-		for _, h := range []Headers{msg.protectedHeaders, msg.unprotectedHeaders, recipient.Headers()} {
-			if h != nil && h.Has(PSKIDKey) {
-				return nil, fmt.Errorf(`jwe.Decrypt: HPKE does not support %q`, PSKIDKey)
-			}
-		}
-	}
 	if isKeyAlgorithmDisabled(alg) {
 		return nil, decryptError{fmt.Errorf(`jwe.Decrypt: key encryption algorithm %q is disabled by jwe.WithDisabledKeyAlgorithms`, alg)}
 	}
@@ -766,6 +759,13 @@ func (dc *decryptContext) decryptContent(msg *Message, alg jwa.KeyEncryptionAlgo
 	}
 	if !algMatched {
 		return nil, fmt.Errorf(`jwe.Decrypt: failed to find "alg" header in either protected or per-recipient headers`)
+	}
+	if jwebb.IsHPKE(alg.String()) {
+		for _, h := range []Headers{msg.protectedHeaders, msg.unprotectedHeaders, recipient.Headers()} {
+			if h != nil && h.Has(PSKIDKey) {
+				return nil, fmt.Errorf(`jwe.Decrypt: HPKE does not support %q`, PSKIDKey)
+			}
+		}
 	}
 
 	// Merge protected and per-recipient headers for algorithm-specific param extraction.

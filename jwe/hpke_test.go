@@ -7,10 +7,14 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
+	"github.com/lestrrat-go/jwx/v4"
 	"github.com/lestrrat-go/jwx/v4/jwa"
 	"github.com/lestrrat-go/jwx/v4/jwe"
 	"github.com/lestrrat-go/jwx/v4/jwk"
@@ -114,6 +118,41 @@ func TestHPKERejectsPSKID(t *testing.T) {
 	decrypted, err = jwe.Decrypt(nonHPKE, jwe.WithKey(jwa.DIRECT(), key))
 	require.NoError(t, err)
 	require.Equal(t, payload, decrypted)
+	_, err = jwe.Decrypt(nonHPKE, jwe.WithKey(alg, priv))
+	_, ok := errors.AsType[jwe.AlgorithmMismatchError](err)
+	require.True(t, ok, "expected algorithm mismatch: %v", err)
+}
+
+type nilEmptyDecoder struct{}
+
+func (nilEmptyDecoder) Decode(src []byte) ([]byte, error) {
+	if len(src) == 0 {
+		return nil, nil
+	}
+	return base64.RawURLEncoding.DecodeString(string(src))
+}
+
+func TestHPKENilEmptyDecoder(t *testing.T) {
+	const child = "JWX_TEST_NIL_EMPTY_DECODER"
+	if os.Getenv(child) == "" {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestHPKENilEmptyDecoder$")
+		cmd.Env = append(os.Environ(), child+"=1")
+		output, err := cmd.CombinedOutput()
+		require.NoError(t, err, "%s", output)
+		return
+	}
+	priv := genP256(t)
+	encrypted, err := jwe.Encrypt([]byte("test"), jwe.WithKey(jwa.HPKE_0_KE(), priv.PublicKey()),
+		jwe.WithContentEncryption(jwa.A128GCM()), jwe.WithJSON())
+	require.NoError(t, err)
+	var msg map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(encrypted, &msg))
+	msg["unprotected"] = json.RawMessage(`{"psk_id":""}`)
+	modified, err := json.Marshal(msg)
+	require.NoError(t, err)
+	require.NoError(t, jwx.Settings(jwx.WithBase64Decoder(nilEmptyDecoder{})))
+	_, err = jwe.Decrypt(modified, jwe.WithKey(jwa.HPKE_0_KE(), priv))
+	require.ErrorContains(t, err, "psk_id")
 }
 
 // hpkeAlgKey pairs an HPKE-KE algorithm with a function that generates the
