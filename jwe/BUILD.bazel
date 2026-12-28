@@ -63,6 +63,7 @@ go_test(
     ],
     embed = [":jwe"],
     deps = [
+        "//:jwx",
         "//cert",
         "//internal/json",
         "//internal/jwxtest",
