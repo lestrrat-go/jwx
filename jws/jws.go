@@ -430,7 +430,7 @@ func parseCompact(data []byte, strict bool) (m *Message, err error) {
 }
 
 func parse(protected, payload, signature []byte, strict bool) (*Message, error) {
-	decodedHeader, err := base64.Decode(protected, base64.Canonical(strict))
+	decodedHeader, err := base64.Decode(protected, strict)
 	if err != nil {
 		return nil, fmt.Errorf(`failed to decode protected headers: %w`, err)
 	}
@@ -445,14 +445,14 @@ func parse(protected, payload, signature []byte, strict bool) (*Message, error) 
 	if !b64 {
 		decodedPayload = payload
 	} else {
-		v, err := base64.Decode(payload, base64.Canonical(strict))
+		v, err := base64.Decode(payload, strict)
 		if err != nil {
 			return nil, fmt.Errorf(`failed to decode payload: %w`, err)
 		}
 		decodedPayload = v
 	}
 
-	decodedSignature, err := base64.Decode(signature, base64.Canonical(strict))
+	decodedSignature, err := base64.Decode(signature, strict)
 	if err != nil {
 		return nil, fmt.Errorf(`failed to decode signature: %w`, err)
 	}
@@ -858,7 +858,7 @@ func VerifyCompactFast(key any, compact []byte, alg jwa.SignatureAlgorithm) ([]b
 	// Decode the protected header ourselves (rather than via
 	// HeaderParseCompact) so we can inspect the raw JSON for escape
 	// sequences before parsing it.
-	decodedHdr, err := base64.Decode(hdr)
+	decodedHdr, err := base64.Decode(hdr, false)
 	if err != nil {
 		return nil, makeVerifyError("failed to decode protected header: %w", err)
 	}
@@ -1024,7 +1024,7 @@ func VerifyCompactFast(key any, compact []byte, alg jwa.SignatureAlgorithm) ([]b
 	sigLen := base64.DecodedStrictLen(len(encodedSig))
 	sigBuf := pool.ByteSlice().GetCapacity(sigLen)
 	sigBuf = sigBuf[:sigLen]
-	sigN, err := base64.DecodeStrict(sigBuf, encodedSig)
+	sigN, err := base64.DecodeStrict(sigBuf, encodedSig, false)
 	if err != nil {
 		pool.ByteSlice().Put(sigBuf)
 		return nil, makeVerifyError("failed to decode signature: %w", err)
@@ -1053,7 +1053,7 @@ func VerifyCompactFast(key any, compact []byte, alg jwa.SignatureAlgorithm) ([]b
 	// Decode payload (strict base64url, no padding per RFC 7515)
 	payloadLen := base64.DecodedStrictLen(len(payload))
 	decodedPayload := make([]byte, payloadLen)
-	payloadN, err := base64.DecodeStrict(decodedPayload, payload)
+	payloadN, err := base64.DecodeStrict(decodedPayload, payload, false)
 	if err != nil {
 		return nil, makeVerifyError("failed to decode payload: %w", err)
 	}

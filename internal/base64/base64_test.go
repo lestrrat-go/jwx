@@ -36,7 +36,7 @@ func TestDecode(t *testing.T) {
 			dst := make([]byte, tc.Encoding.EncodedLen(len(payload)))
 			tc.Encoding.Encode(dst, payload)
 
-			decoded, err := Decode(dst)
+			decoded, err := Decode(dst, false)
 			require.NoError(t, err, `Decode should succeed`)
 			require.Equal(t, payload, decoded, `decoded content should match`)
 		})
@@ -50,13 +50,11 @@ func TestDecodeStrictLegacy(t *testing.T) {
 			want := make([]byte, DecodedStrictLen(len(src)))
 			wantN, wantErr := base64.RawURLEncoding.Decode(want, src)
 
-			for _, mode := range [][]Canonical{nil, {false}} {
-				dst := make([]byte, len(want))
-				n, err := DecodeStrict(dst, src, mode...)
-				require.Equal(t, wantErr, err)
-				require.Equal(t, wantN, n)
-				require.Equal(t, want, dst)
-			}
+			dst := make([]byte, len(want))
+			n, err := DecodeStrict(dst, src, false)
+			require.Equal(t, wantErr, err)
+			require.Equal(t, wantN, n)
+			require.Equal(t, want, dst)
 		})
 	}
 }

@@ -189,16 +189,13 @@ func (defaultDecoder) Decode(src []byte) ([]byte, error) {
 	return dst[:n], nil
 }
 
-// Canonical enables unpadded Base64url with zero trailing bits and no line breaks.
-type Canonical bool
-
 // Decode uses the configured decoder unless canonical decoding is enabled.
-func Decode(src []byte, canonical ...Canonical) ([]byte, error) {
-	if len(canonical) == 0 || !canonical[len(canonical)-1] {
+func Decode(src []byte, canonical bool) ([]byte, error) {
+	if !canonical {
 		return getDecoder().Decode(src)
 	}
 	dst := make([]byte, DecodedStrictLen(len(src)))
-	n, err := DecodeStrict(dst, src, canonical...)
+	n, err := DecodeStrict(dst, src, canonical)
 	if err != nil {
 		return nil, err
 	}
@@ -219,8 +216,8 @@ var canonicalEncoding = base64.RawURLEncoding.Strict()
 // The caller must ensure dst is large enough (use DecodedStrictLen).
 // Canonical mode also checks trailing bits and rejects CR and LF before
 // writing to dst.
-func DecodeStrict(dst, src []byte, canonical ...Canonical) (int, error) {
-	if len(canonical) != 0 && canonical[len(canonical)-1] {
+func DecodeStrict(dst, src []byte, canonical bool) (int, error) {
+	if canonical {
 		if bytes.ContainsAny(src, "\r\n") {
 			return 0, fmt.Errorf("base64url contains a line break")
 		}
