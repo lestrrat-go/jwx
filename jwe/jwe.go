@@ -550,18 +550,33 @@ func (dc *decryptContext) DecryptMessage(buf []byte) ([]byte, error) {
 	if err := checkHeaderOverlap(protectedNames, sharedNames); err != nil {
 		return nil, makeDecryptError("%w", err)
 	}
-	shared, err := mergeHeaderSources(msg.protectedHeaders, msg.unprotectedHeaders)
+	protected, err := snapshotHeaders(msg.protectedHeaders)
+	if err != nil {
+		return nil, fmt.Errorf(`failed to snapshot protected headers: %w`, err)
+	}
+	unprotected, err := snapshotHeaders(msg.unprotectedHeaders)
+	if err != nil {
+		return nil, fmt.Errorf(`failed to snapshot shared headers: %w`, err)
+	}
+	shared, err := mergeHeaderSources(protected, unprotected)
 	if err != nil {
 		return nil, err
 	}
 	var errorsOne [1]error
+	var resolvedOne [1]Headers
 	recipientErrors := errorsOne[:]
+	resolved := resolvedOne[:]
 	if len(msg.recipients) != 1 {
 		recipientErrors = make([]error, len(msg.recipients))
+		resolved = make([]Headers, len(msg.recipients))
 	}
+	compression, hasCompression := protected.Compression()
 	var commonEnc jwa.ContentEncryptionAlgorithm
 	var hasCommonEnc bool
 	for i, recipient := range msg.recipients {
+		if err := dc.ctx.Err(); err != nil {
+			return nil, makeDecryptError(`%w`, err)
+		}
 		rh := recipient.Headers()
 		var names map[string]struct{}
 		if r, ok := recipient.(*stdRecipient); ok && r.synthetic {
@@ -576,6 +591,16 @@ func (dc *decryptContext) DecryptMessage(buf []byte) ([]byte, error) {
 			continue
 		}
 		if err := checkHeaderOverlap(sharedNames, names); err != nil {
+			recipientErrors[i] = err
+			continue
+		}
+		rh, err = snapshotHeaders(rh)
+		if err != nil {
+			recipientErrors[i] = err
+			continue
+		}
+		resolved[i], err = mergeHeaderSources(shared, rh)
+		if err != nil {
 			recipientErrors[i] = err
 			continue
 		}
@@ -635,16 +660,7 @@ func (dc *decryptContext) DecryptMessage(buf []byte) ([]byte, error) {
 			errs = append(errs, makeRecipientError(recipientErrors[i]))
 			continue
 		}
-		rh := recipient.Headers()
-		if r, ok := recipient.(*stdRecipient); ok && r.synthetic {
-			rh = nil
-		}
-		resolved, err := mergeHeaderSources(shared, rh)
-		if err != nil {
-			errs = append(errs, makeRecipientError(err))
-			continue
-		}
-		decrypted, err := dc.tryRecipient(msg, recipient, resolved, aad, computedAad)
+		decrypted, err := dc.tryRecipient(msg, recipient, resolved[i], hasCompression && compression == jwa.Deflate(), aad, computedAad)
 		if err != nil {
 			errs = append(errs, makeRecipientError(err))
 			continue
@@ -684,7 +700,7 @@ func joinDecryptErrors(errs []error) error {
 	return errors.Join(kept...)
 }
 
-func (dc *decryptContext) tryRecipient(msg *Message, recipient Recipient, protectedHeaders Headers, aad, computedAad []byte) ([]byte, error) {
+func (dc *decryptContext) tryRecipient(msg *Message, recipient Recipient, protectedHeaders Headers, compressed bool, aad, computedAad []byte) ([]byte, error) {
 	var tried int
 	var attemptErrors []error
 	for i, kp := range dc.keyProviders {
@@ -726,7 +742,7 @@ func (dc *decryptContext) tryRecipient(msg *Message, recipient Recipient, protec
 			alg := pair.alg.(jwa.KeyEncryptionAlgorithm)
 			key := pair.key
 
-			decrypted, err := dc.decryptContent(msg, alg, key, recipient, protectedHeaders, aad, computedAad)
+			decrypted, err := dc.decryptContent(msg, alg, key, recipient, protectedHeaders, compressed, aad, computedAad)
 			if err != nil {
 				attemptErrors = append(attemptErrors, err)
 				continue
@@ -749,7 +765,7 @@ func (dc *decryptContext) tryRecipient(msg *Message, recipient Recipient, protec
 	return nil, fmt.Errorf(`tried %d keys, but failed to match any of the keys with recipient`, tried)
 }
 
-func (dc *decryptContext) decryptContent(msg *Message, alg jwa.KeyEncryptionAlgorithm, key any, recipient Recipient, protectedHeaders Headers, aad, computedAad []byte) ([]byte, error) {
+func (dc *decryptContext) decryptContent(msg *Message, alg jwa.KeyEncryptionAlgorithm, key any, recipient Recipient, protectedHeaders Headers, compressed bool, aad, computedAad []byte) ([]byte, error) {
 	if isKeyAlgorithmDisabled(alg) {
 		return nil, decryptError{fmt.Errorf(`jwe.Decrypt: key encryption algorithm %q is disabled by jwe.WithDisabledKeyAlgorithms`, alg)}
 	}
@@ -808,7 +824,7 @@ func (dc *decryptContext) decryptContent(msg *Message, alg jwa.KeyEncryptionAlgo
 	// Read compression only from the protected header. The "zip" header in
 	// the unprotected/per-recipient header is not covered by the AEAD, so
 	// honoring it would let an attacker flip post-decryption decompression.
-	if v, ok := msg.protectedHeaders.Compression(); ok && v == jwa.Deflate() {
+	if compressed {
 		buf, err := uncompress(plaintext, dc.maxDecompressBufferSize)
 		if err != nil {
 			return nil, fmt.Errorf(`jwe.Decrypt: failed to uncompress payload: %w`, err)

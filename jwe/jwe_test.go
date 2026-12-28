@@ -2058,17 +2058,8 @@ func TestMaxRecipients(t *testing.T) {
 	})
 }
 
-// TestDecryptIgnoresUnprotectedHeader pins PR #1769 — per RFC 7516 §5.3
-// only the protected header is integrity-checked, so algorithm parameters
-// (alg, enc, epk, p2s, p2c, iv, tag) MUST be sourced from the
-// protected/per-recipient header. Before the fix jwe.Decrypt merged the
-// unprotected header into the protected copy, so a tampered JWE whose
-// unprotected header overrode the real alg with a valid-but-different
-// value would cause decryption to fail (the merged alg no longer matched
-// the key). After the fix the unprotected header is ignored and decrypt
-// succeeds, recovering the original plaintext.
-//
-// The shared header repeats a protected name, so decryption rejects it.
+// TestDecryptRejectsDuplicateSharedHeader checks that a shared header
+// cannot repeat a protected name.
 func TestDecryptRejectsDuplicateSharedHeader(t *testing.T) {
 	privkey, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err, `rsa.GenerateKey should succeed`)

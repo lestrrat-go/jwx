@@ -3,6 +3,7 @@ package jwe
 import (
 	"bytes"
 	"cmp"
+	"encoding/json/jsontext"
 	"fmt"
 	"slices"
 
@@ -384,7 +385,14 @@ func (m *Message) validateSyntheticRecipient(r *stdRecipient) error {
 	if err != nil {
 		return err
 	}
-	if !bytes.Equal(want, got) {
+	wantJSON, gotJSON := jsontext.Value(want), jsontext.Value(got)
+	if err := wantJSON.Format(jsontext.ReorderRawObjects(true)); err != nil {
+		return err
+	}
+	if err := gotJSON.Format(jsontext.ReorderRawObjects(true)); err != nil {
+		return err
+	}
+	if !bytes.Equal(wantJSON, gotJSON) {
 		return fmt.Errorf(`synthetic recipient headers differ from protected headers`)
 	}
 	return nil

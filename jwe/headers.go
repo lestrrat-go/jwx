@@ -199,6 +199,24 @@ func checkHeaderOverlap(a, b map[string]struct{}) error {
 	return nil
 }
 
+// snapshotHeaders isolates the fields used by decryption from callback edits.
+func snapshotHeaders(h Headers) (Headers, error) {
+	if h == nil {
+		return nil, nil
+	}
+	copy, err := h.Clone()
+	if err != nil {
+		return nil, err
+	}
+	if std, ok := copy.(*stdHeaders); ok && std.ephemeralPublicKey != nil {
+		std.ephemeralPublicKey, err = std.ephemeralPublicKey.Clone()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return copy, nil
+}
+
 func mergeHeaderSources(sources ...Headers) (Headers, error) {
 	var result Headers
 	for _, h := range sources {

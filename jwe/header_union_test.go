@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/lestrrat-go/jwx/v4/jwa"
@@ -19,7 +20,7 @@ import (
 func TestHeaderUnionProducerConsumer(t *testing.T) {
 	key := []byte("0123456789abcdef")
 	cek := []byte("abcdefghijklmnop")
-	protected := base64.RawURLEncoding.EncodeToString([]byte(`{ "enc" : "A128GCM" }`))
+	protected := base64.URLEncoding.EncodeToString([]byte(`{  "enc" : "A128GCM" }`))
 	wrapped, err := jwebb.KeyEncryptAESKW(cek, "A128KW", key)
 	require.NoError(t, err)
 	block, err := aes.NewCipher(cek)
@@ -227,6 +228,58 @@ func TestHeaderUnionCompactToJSON(t *testing.T) {
 	require.NoError(t, msg.Recipients()[0].Headers().Set("changed", "value"))
 	_, err = json.Marshal(msg)
 	require.Error(t, err)
+}
+
+func TestHeaderUnionCallbackCannotChangeRouting(t *testing.T) {
+	key := []byte("0123456789abcdef")
+	wire, err := jwe.Encrypt([]byte("payload"), jwe.WithKey(jwa.A128KW(), key),
+		jwe.WithContentEncryption(jwa.A128GCM()), jwe.WithCompress(jwa.Deflate()))
+	require.NoError(t, err)
+	provider := jwe.KeyProviderFunc(func(_ context.Context, sink jwe.KeySink, _ jwe.Recipient, message *jwe.Message) error {
+		require.NoError(t, message.ProtectedHeaders().Remove(jwe.AlgorithmKey))
+		require.NoError(t, message.ProtectedHeaders().Remove(jwe.CompressionKey))
+		sink.Key(jwa.A128KW(), key)
+		return nil
+	})
+	plain, err := jwe.Decrypt(wire, jwe.WithKeyProvider(provider))
+	require.NoError(t, err)
+	require.Equal(t, "payload", string(plain))
+}
+
+func TestHeaderUnionCallbackCannotChangeSiblingRouting(t *testing.T) {
+	key := []byte("0123456789abcdef")
+	wire, err := jwe.Encrypt([]byte("payload"), jwe.WithKey(jwa.A128KW(), key), jwe.WithKey(jwa.A128KW(), key),
+		jwe.WithContentEncryption(jwa.A128GCM()), jwe.WithJSON())
+	require.NoError(t, err)
+	var calls int
+	provider := jwe.KeyProviderFunc(func(_ context.Context, sink jwe.KeySink, _ jwe.Recipient, message *jwe.Message) error {
+		calls++
+		if calls == 1 {
+			require.NoError(t, message.Recipients()[1].Headers().Set(jwe.AlgorithmKey, jwa.A256KW()))
+			return errors.New("skip first recipient")
+		}
+		sink.Key(jwa.A128KW(), key)
+		return nil
+	})
+	plain, err := jwe.Decrypt(wire, jwe.WithKeyProvider(provider))
+	require.NoError(t, err)
+	require.Equal(t, "payload", string(plain))
+	require.Equal(t, 2, calls)
+}
+
+func TestHeaderUnionSyntheticNestedObject(t *testing.T) {
+	key := []byte("0123456789abcdef")
+	headers := jwe.NewHeaders()
+	require.NoError(t, headers.Set("object", map[string]any{"a": 1, "b": 2, "c": map[string]any{"d": 3, "e": 4}}))
+	wire, err := jwe.Encrypt([]byte("payload"), jwe.WithKey(jwa.A128KW(), key),
+		jwe.WithContentEncryption(jwa.A128GCM()), jwe.WithProtectedHeaders(headers))
+	require.NoError(t, err)
+	msg, err := jwe.Parse(wire)
+	require.NoError(t, err)
+	for range 30 {
+		_, err := json.Marshal(msg)
+		require.NoError(t, err)
+	}
 }
 
 func TestHeaderUnionRejectsDuplicateProducerOutput(t *testing.T) {
