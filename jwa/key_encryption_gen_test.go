@@ -191,6 +191,22 @@ func TestKeyEncryptionAlgorithm(t *testing.T) {
 	})
 	t.Run(`Lookup the object`, func(t *testing.T) {
 		t.Parallel()
+		v, ok := jwa.LookupKeyEncryptionAlgorithm("HPKE-0")
+		require.True(t, ok, `Lookup should succeed`)
+		require.Equal(t, jwa.HPKE_0(), v, `Lookup value should be equal to constant`)
+	})
+	t.Run(`Unmarshal the string HPKE-0`, func(t *testing.T) {
+		t.Parallel()
+		var dst jwa.KeyEncryptionAlgorithm
+		require.NoError(t, json.Unmarshal([]byte(strconv.Quote("HPKE-0")), &dst), `UnmarshalJSON is successful`)
+		require.Equal(t, jwa.HPKE_0(), dst, `unmarshaled value should be equal to constant`)
+	})
+	t.Run(`stringification for HPKE-0`, func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, "HPKE-0", jwa.HPKE_0().String(), `stringified value matches`)
+	})
+	t.Run(`Lookup the object`, func(t *testing.T) {
+		t.Parallel()
 		v, ok := jwa.LookupKeyEncryptionAlgorithm("HPKE-0-KE")
 		require.True(t, ok, `Lookup should succeed`)
 		require.Equal(t, jwa.HPKE_0_KE(), v, `Lookup value should be equal to constant`)
@@ -204,6 +220,22 @@ func TestKeyEncryptionAlgorithm(t *testing.T) {
 	t.Run(`stringification for HPKE-0-KE`, func(t *testing.T) {
 		t.Parallel()
 		require.Equal(t, "HPKE-0-KE", jwa.HPKE_0_KE().String(), `stringified value matches`)
+	})
+	t.Run(`Lookup the object`, func(t *testing.T) {
+		t.Parallel()
+		v, ok := jwa.LookupKeyEncryptionAlgorithm("HPKE-1")
+		require.True(t, ok, `Lookup should succeed`)
+		require.Equal(t, jwa.HPKE_1(), v, `Lookup value should be equal to constant`)
+	})
+	t.Run(`Unmarshal the string HPKE-1`, func(t *testing.T) {
+		t.Parallel()
+		var dst jwa.KeyEncryptionAlgorithm
+		require.NoError(t, json.Unmarshal([]byte(strconv.Quote("HPKE-1")), &dst), `UnmarshalJSON is successful`)
+		require.Equal(t, jwa.HPKE_1(), dst, `unmarshaled value should be equal to constant`)
+	})
+	t.Run(`stringification for HPKE-1`, func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, "HPKE-1", jwa.HPKE_1().String(), `stringified value matches`)
 	})
 	t.Run(`Lookup the object`, func(t *testing.T) {
 		t.Parallel()
@@ -223,6 +255,22 @@ func TestKeyEncryptionAlgorithm(t *testing.T) {
 	})
 	t.Run(`Lookup the object`, func(t *testing.T) {
 		t.Parallel()
+		v, ok := jwa.LookupKeyEncryptionAlgorithm("HPKE-2")
+		require.True(t, ok, `Lookup should succeed`)
+		require.Equal(t, jwa.HPKE_2(), v, `Lookup value should be equal to constant`)
+	})
+	t.Run(`Unmarshal the string HPKE-2`, func(t *testing.T) {
+		t.Parallel()
+		var dst jwa.KeyEncryptionAlgorithm
+		require.NoError(t, json.Unmarshal([]byte(strconv.Quote("HPKE-2")), &dst), `UnmarshalJSON is successful`)
+		require.Equal(t, jwa.HPKE_2(), dst, `unmarshaled value should be equal to constant`)
+	})
+	t.Run(`stringification for HPKE-2`, func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, "HPKE-2", jwa.HPKE_2().String(), `stringified value matches`)
+	})
+	t.Run(`Lookup the object`, func(t *testing.T) {
+		t.Parallel()
 		v, ok := jwa.LookupKeyEncryptionAlgorithm("HPKE-2-KE")
 		require.True(t, ok, `Lookup should succeed`)
 		require.Equal(t, jwa.HPKE_2_KE(), v, `Lookup value should be equal to constant`)
@@ -236,6 +284,22 @@ func TestKeyEncryptionAlgorithm(t *testing.T) {
 	t.Run(`stringification for HPKE-2-KE`, func(t *testing.T) {
 		t.Parallel()
 		require.Equal(t, "HPKE-2-KE", jwa.HPKE_2_KE().String(), `stringified value matches`)
+	})
+	t.Run(`Lookup the object`, func(t *testing.T) {
+		t.Parallel()
+		v, ok := jwa.LookupKeyEncryptionAlgorithm("HPKE-3")
+		require.True(t, ok, `Lookup should succeed`)
+		require.Equal(t, jwa.HPKE_3(), v, `Lookup value should be equal to constant`)
+	})
+	t.Run(`Unmarshal the string HPKE-3`, func(t *testing.T) {
+		t.Parallel()
+		var dst jwa.KeyEncryptionAlgorithm
+		require.NoError(t, json.Unmarshal([]byte(strconv.Quote("HPKE-3")), &dst), `UnmarshalJSON is successful`)
+		require.Equal(t, jwa.HPKE_3(), dst, `unmarshaled value should be equal to constant`)
+	})
+	t.Run(`stringification for HPKE-3`, func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, "HPKE-3", jwa.HPKE_3().String(), `stringified value matches`)
 	})
 	t.Run(`Lookup the object`, func(t *testing.T) {
 		t.Parallel()
@@ -255,6 +319,22 @@ func TestKeyEncryptionAlgorithm(t *testing.T) {
 	})
 	t.Run(`Lookup the object`, func(t *testing.T) {
 		t.Parallel()
+		v, ok := jwa.LookupKeyEncryptionAlgorithm("HPKE-4")
+		require.True(t, ok, `Lookup should succeed`)
+		require.Equal(t, jwa.HPKE_4(), v, `Lookup value should be equal to constant`)
+	})
+	t.Run(`Unmarshal the string HPKE-4`, func(t *testing.T) {
+		t.Parallel()
+		var dst jwa.KeyEncryptionAlgorithm
+		require.NoError(t, json.Unmarshal([]byte(strconv.Quote("HPKE-4")), &dst), `UnmarshalJSON is successful`)
+		require.Equal(t, jwa.HPKE_4(), dst, `unmarshaled value should be equal to constant`)
+	})
+	t.Run(`stringification for HPKE-4`, func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, "HPKE-4", jwa.HPKE_4().String(), `stringified value matches`)
+	})
+	t.Run(`Lookup the object`, func(t *testing.T) {
+		t.Parallel()
 		v, ok := jwa.LookupKeyEncryptionAlgorithm("HPKE-4-KE")
 		require.True(t, ok, `Lookup should succeed`)
 		require.Equal(t, jwa.HPKE_4_KE(), v, `Lookup value should be equal to constant`)
@@ -268,6 +348,22 @@ func TestKeyEncryptionAlgorithm(t *testing.T) {
 	t.Run(`stringification for HPKE-4-KE`, func(t *testing.T) {
 		t.Parallel()
 		require.Equal(t, "HPKE-4-KE", jwa.HPKE_4_KE().String(), `stringified value matches`)
+	})
+	t.Run(`Lookup the object`, func(t *testing.T) {
+		t.Parallel()
+		v, ok := jwa.LookupKeyEncryptionAlgorithm("HPKE-7")
+		require.True(t, ok, `Lookup should succeed`)
+		require.Equal(t, jwa.HPKE_7(), v, `Lookup value should be equal to constant`)
+	})
+	t.Run(`Unmarshal the string HPKE-7`, func(t *testing.T) {
+		t.Parallel()
+		var dst jwa.KeyEncryptionAlgorithm
+		require.NoError(t, json.Unmarshal([]byte(strconv.Quote("HPKE-7")), &dst), `UnmarshalJSON is successful`)
+		require.Equal(t, jwa.HPKE_7(), dst, `unmarshaled value should be equal to constant`)
+	})
+	t.Run(`stringification for HPKE-7`, func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, "HPKE-7", jwa.HPKE_7().String(), `stringified value matches`)
 	})
 	t.Run(`Lookup the object`, func(t *testing.T) {
 		t.Parallel()
@@ -453,20 +549,38 @@ func TestKeyEncryptionAlgorithm(t *testing.T) {
 		t.Run(`ECDH_ES_A256KW`, func(t *testing.T) {
 			require.False(t, jwa.ECDH_ES_A256KW().IsSymmetric(), `jwa.ECDH_ES_A256KW returns expected value`)
 		})
+		t.Run(`HPKE_0`, func(t *testing.T) {
+			require.False(t, jwa.HPKE_0().IsSymmetric(), `jwa.HPKE_0 returns expected value`)
+		})
 		t.Run(`HPKE_0_KE`, func(t *testing.T) {
 			require.False(t, jwa.HPKE_0_KE().IsSymmetric(), `jwa.HPKE_0_KE returns expected value`)
+		})
+		t.Run(`HPKE_1`, func(t *testing.T) {
+			require.False(t, jwa.HPKE_1().IsSymmetric(), `jwa.HPKE_1 returns expected value`)
 		})
 		t.Run(`HPKE_1_KE`, func(t *testing.T) {
 			require.False(t, jwa.HPKE_1_KE().IsSymmetric(), `jwa.HPKE_1_KE returns expected value`)
 		})
+		t.Run(`HPKE_2`, func(t *testing.T) {
+			require.False(t, jwa.HPKE_2().IsSymmetric(), `jwa.HPKE_2 returns expected value`)
+		})
 		t.Run(`HPKE_2_KE`, func(t *testing.T) {
 			require.False(t, jwa.HPKE_2_KE().IsSymmetric(), `jwa.HPKE_2_KE returns expected value`)
+		})
+		t.Run(`HPKE_3`, func(t *testing.T) {
+			require.False(t, jwa.HPKE_3().IsSymmetric(), `jwa.HPKE_3 returns expected value`)
 		})
 		t.Run(`HPKE_3_KE`, func(t *testing.T) {
 			require.False(t, jwa.HPKE_3_KE().IsSymmetric(), `jwa.HPKE_3_KE returns expected value`)
 		})
+		t.Run(`HPKE_4`, func(t *testing.T) {
+			require.False(t, jwa.HPKE_4().IsSymmetric(), `jwa.HPKE_4 returns expected value`)
+		})
 		t.Run(`HPKE_4_KE`, func(t *testing.T) {
 			require.False(t, jwa.HPKE_4_KE().IsSymmetric(), `jwa.HPKE_4_KE returns expected value`)
+		})
+		t.Run(`HPKE_7`, func(t *testing.T) {
+			require.False(t, jwa.HPKE_7().IsSymmetric(), `jwa.HPKE_7 returns expected value`)
 		})
 		t.Run(`HPKE_7_KE`, func(t *testing.T) {
 			require.False(t, jwa.HPKE_7_KE().IsSymmetric(), `jwa.HPKE_7_KE returns expected value`)
@@ -510,11 +624,17 @@ func TestKeyEncryptionAlgorithm(t *testing.T) {
 			jwa.ECDH_ES_A128KW():     {},
 			jwa.ECDH_ES_A192KW():     {},
 			jwa.ECDH_ES_A256KW():     {},
+			jwa.HPKE_0():             {},
 			jwa.HPKE_0_KE():          {},
+			jwa.HPKE_1():             {},
 			jwa.HPKE_1_KE():          {},
+			jwa.HPKE_2():             {},
 			jwa.HPKE_2_KE():          {},
+			jwa.HPKE_3():             {},
 			jwa.HPKE_3_KE():          {},
+			jwa.HPKE_4():             {},
 			jwa.HPKE_4_KE():          {},
+			jwa.HPKE_7():             {},
 			jwa.HPKE_7_KE():          {},
 			jwa.PBES2_HS256_A128KW(): {},
 			jwa.PBES2_HS384_A192KW(): {},

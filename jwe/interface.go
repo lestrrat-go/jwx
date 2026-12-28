@@ -246,6 +246,7 @@ type Message struct {
 	// When this flag is true, UnmarshalJSON() will populate the
 	// rawProtectedHeaders field
 	storeProtectedHeaders bool
+	compact               bool
 }
 
 // populater is an interface for things that may modify the

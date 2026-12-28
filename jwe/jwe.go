@@ -115,6 +115,7 @@ type recipientBuilder struct {
 	key        any
 	headers    Headers
 	pbes2Count int
+	hpke       hpkeOptions
 }
 
 // recipientHeaders returns the headers of r, filled with the values given to
@@ -139,6 +140,12 @@ func (b *recipientBuilder) recipientHeaders(r Recipient) (Headers, error) {
 }
 
 func (b *recipientBuilder) Build(r Recipient, cek []byte, calg jwa.ContentEncryptionAlgorithm) ([]byte, error) {
+	if err := b.hpke.validate(); err != nil {
+		return nil, err
+	}
+	if (b.hpke.pskSet || b.hpke.infoSet) && !jwebb.IsHPKE(b.alg.String()) {
+		return nil, fmt.Errorf("HPKE options require an HPKE algorithm")
+	}
 	if isKeyAlgorithmDisabled(b.alg) {
 		return nil, fmt.Errorf(`jwe.Encrypt: key encryption algorithm %q is disabled by jwe.WithDisabledKeyAlgorithms`, b.alg)
 	}
@@ -147,6 +154,12 @@ func (b *recipientBuilder) Build(r Recipient, cek []byte, calg jwa.ContentEncryp
 
 	var keyID string
 	if ke, ok := b.key.(KeyEncrypter); ok {
+		if b.hpke.pskSet || len(b.hpke.info) > 0 {
+			return nil, fmt.Errorf("custom key encrypter does not support HPKE options")
+		}
+		if jwebb.IsHPKE(b.alg.String()) && b.headers != nil && b.headers.Has(PSKIDKey) {
+			return nil, fmt.Errorf("custom key encrypter does not support HPKE PSK")
+		}
 		// Custom key encrypter (e.g. HSM) — handle directly without
 		// going through the normal encrypter dispatch.
 		if kider, ok := ke.(KeyIDer); ok {
@@ -199,6 +212,12 @@ func (b *recipientBuilder) Build(r Recipient, cek []byte, calg jwa.ContentEncryp
 	if err != nil {
 		return nil, err
 	}
+	if jwebb.IsHPKE(b.alg.String()) && hdr.Has(PSKIDKey) {
+		id, ok := hdr.PSKID()
+		if !ok || !b.hpke.pskSet || !bytes.Equal(id, b.hpke.id) {
+			return nil, fmt.Errorf("conflicting HPKE PSK identifier")
+		}
+	}
 
 	if val, ok := hdr.AgreementPartyUInfo(); ok {
 		apu = val
@@ -233,7 +252,24 @@ func (b *recipientBuilder) Build(r Recipient, cek []byte, calg jwa.ContentEncryp
 
 	// Handle the encrypted key
 	var rawCEK []byte
-	enckey, err := encryptKey(cek, b.alg, calg, resolvedKey, apu, apv, b.pbes2Count)
+	var enckey keygen.ByteSource
+	if jwebb.IsHPKE(b.alg.String()) && (b.hpke.pskSet || len(b.hpke.info) > 0) {
+		if _, ok := resolvedKey.(jwebb.HPKEKeyEncrypter); ok {
+			return nil, fmt.Errorf("custom HPKE encrypter does not support HPKE options")
+		}
+		if b.hpke.pskSet {
+			if err := hdr.Set(PSKIDKey, b.hpke.id); err != nil {
+				return nil, err
+			}
+		}
+		var enc, sealed []byte
+		enc, sealed, err = hpkeSeal(b.alg.String(), resolvedKey, hpkeKEContext(calg.String(), b.hpke.info), nil, cek, b.hpke)
+		if err == nil {
+			enckey = keygen.ByteWithEncapsulatedKey{ByteKey: keygen.ByteKey(sealed), Ciphertext: enc}
+		}
+	} else {
+		enckey, err = encryptKey(cek, b.alg, calg, resolvedKey, apu, apv, b.pbes2Count)
+	}
 	if err != nil {
 		return nil, fmt.Errorf(`failed to encrypt key: %w`, err)
 	}
@@ -370,6 +406,8 @@ type decryptContext struct {
 	minPBES2Count           int
 	critValidation          bool
 	criticalExtensions      []string
+	pskResolver             HPKEPSKResolver
+	infoResolver            HPKEInfoResolver
 	//nolint:containedctx
 	ctx context.Context
 }
@@ -384,6 +422,7 @@ func allocDecryptContext() *decryptContext {
 }
 
 func freeDecryptContext(dc *decryptContext) *decryptContext {
+	clear(dc.keyProviders)
 	dc.keyProviders = dc.keyProviders[:0]
 	dc.keyUsed = nil
 	dc.decryptedRecipient = nil
@@ -395,6 +434,8 @@ func freeDecryptContext(dc *decryptContext) *decryptContext {
 	dc.minPBES2Count = 0
 	dc.critValidation = true
 	dc.criticalExtensions = dc.criticalExtensions[:0]
+	dc.pskResolver = nil
+	dc.infoResolver = nil
 	dc.ctx = context.Background()
 	return dc
 }
@@ -406,6 +447,7 @@ func (dc *decryptContext) ProcessOptions(options []DecryptOption) error {
 	dc.minPBES2Count = int(minPBES2Count.Load())
 
 	var ctxOpt context.Context
+	var staticPSK, staticInfo, pskResolverSet, infoResolverSet bool
 	for _, opt := range options {
 		switch opt.Ident() {
 		case identMessage{}:
@@ -418,14 +460,42 @@ func (dc *decryptContext) ProcessOptions(options []DecryptOption) error {
 			dc.decryptedRecipient = option.MustGet[*Recipient](opt)
 		case identKey{}:
 			pair := option.MustGet[*withKey](opt)
+			if err := pair.hpke.validate(); err != nil {
+				return err
+			}
+			staticPSK = staticPSK || pair.hpke.pskSet
+			staticInfo = staticInfo || pair.hpke.infoSet
 			alg, ok := pair.alg.(jwa.KeyEncryptionAlgorithm)
 			if !ok {
 				return fmt.Errorf("jwe.decrypt: WithKey() option must be specified using jwa.KeyEncryptionAlgorithm (got %T)", pair.alg)
 			}
+			if (pair.hpke.pskSet || pair.hpke.infoSet) && !jwebb.IsHPKE(alg.String()) && !isIntegratedHPKE(alg.String()) {
+				return fmt.Errorf("HPKE options require an HPKE algorithm")
+			}
 			if err := validateAlgorithmForKey(alg, pair.key); err != nil {
 				return fmt.Errorf("jwe.WithKey: %w", err)
 			}
-			dc.keyProviders = append(dc.keyProviders, &staticKeyProvider{alg: alg, key: pair.key})
+			dc.keyProviders = append(dc.keyProviders, &staticKeyProvider{alg: alg, key: pair.key, hpke: pair.hpke})
+		case identHPKEPSKResolver{}:
+			if pskResolverSet {
+				return fmt.Errorf("repeated HPKE PSK resolver")
+			}
+			pskResolverSet = true
+			resolver, ok := option.Get[HPKEPSKResolver](opt)
+			if !ok || resolver == nil {
+				return fmt.Errorf("nil HPKE PSK resolver")
+			}
+			dc.pskResolver = resolver
+		case identHPKEInfoResolver{}:
+			if infoResolverSet {
+				return fmt.Errorf("repeated HPKE info resolver")
+			}
+			infoResolverSet = true
+			resolver, ok := option.Get[HPKEInfoResolver](opt)
+			if !ok || resolver == nil {
+				return fmt.Errorf("nil HPKE info resolver")
+			}
+			dc.infoResolver = resolver
 		case identCEK{}:
 			dc.cek = option.MustGet[*[]byte](opt)
 		case identMaxRecipients{}:
@@ -443,6 +513,12 @@ func (dc *decryptContext) ProcessOptions(options []DecryptOption) error {
 		case identCritExtension{}:
 			dc.criticalExtensions = append(dc.criticalExtensions, option.MustGet[[]string](opt)...)
 		}
+	}
+	if staticPSK && pskResolverSet {
+		return fmt.Errorf("conflicting HPKE PSK sources")
+	}
+	if staticInfo && infoResolverSet {
+		return fmt.Errorf("conflicting HPKE info sources")
 	}
 	if ctxOpt != nil {
 		dc.ctx = ctxOpt
@@ -673,8 +749,11 @@ func (dc *decryptContext) tryRecipient(msg *Message, recipient Recipient, protec
 			alg := pair.alg.(jwa.KeyEncryptionAlgorithm)
 			key := pair.key
 
-			decrypted, err := dc.decryptContent(msg, alg, key, recipient, protectedHeaders, aad, computedAad)
+			decrypted, err := dc.decryptContent(msg, alg, key, recipient, protectedHeaders, aad, computedAad, pair.hpke)
 			if err != nil {
+				if (jwebb.IsHPKE(alg.String()) || isIntegratedHPKE(alg.String())) && !errors.Is(err, HPKEError()) {
+					err = makeHPKEError("HPKE decrypt: %w", err)
+				}
 				attemptErrors = append(attemptErrors, err)
 				continue
 			}
@@ -696,7 +775,7 @@ func (dc *decryptContext) tryRecipient(msg *Message, recipient Recipient, protec
 	return nil, fmt.Errorf(`tried %d keys, but failed to match any of the keys with recipient`, tried)
 }
 
-func (dc *decryptContext) decryptContent(msg *Message, alg jwa.KeyEncryptionAlgorithm, key any, recipient Recipient, protectedHeaders Headers, aad, computedAad []byte) ([]byte, error) {
+func (dc *decryptContext) decryptContent(msg *Message, alg jwa.KeyEncryptionAlgorithm, key any, recipient Recipient, protectedHeaders Headers, aad, computedAad []byte, hpkeOpts hpkeOptions) ([]byte, error) {
 	if isKeyAlgorithmDisabled(alg) {
 		return nil, decryptError{fmt.Errorf(`jwe.Decrypt: key encryption algorithm %q is disabled by jwe.WithDisabledKeyAlgorithms`, alg)}
 	}
@@ -709,7 +788,7 @@ func (dc *decryptContext) decryptContent(msg *Message, alg jwa.KeyEncryptionAlgo
 	}
 
 	ce, ok := msg.protectedHeaders.ContentEncryption()
-	if !ok {
+	if !ok && !isIntegratedHPKE(alg.String()) {
 		return nil, decryptError{fmt.Errorf(`jwe.Decrypt: %w`, MissingContentEncryptionError{})}
 	}
 
@@ -779,6 +858,9 @@ func (dc *decryptContext) decryptContent(msg *Message, alg jwa.KeyEncryptionAlgo
 			return nil, fmt.Errorf(`jwe.Decrypt: failed to merge headers: %w`, err)
 		}
 	}
+	if isIntegratedHPKE(alg.String()) {
+		return dc.decryptIntegrated(msg, alg, key, recipient, protectedHeaders, aad, computedAad, hpkeOpts)
+	}
 
 	// Create content cipher (needed by RSA-1.5 for key size, and for content decryption)
 	contentCipher, err := jwebb.CreateContentCipher(ce.String())
@@ -794,7 +876,40 @@ func (dc *decryptContext) decryptContent(msg *Message, alg jwa.KeyEncryptionAlgo
 		ctalg:         ce,
 		contentCipher: contentCipher,
 	}
-	cek, err := decryptCEK(alg, key, msg, recipient, h2, cekCtx)
+	var cek []byte
+	if jwebb.IsHPKE(alg.String()) && dc.infoResolver != nil {
+		info, err := dc.infoResolver.ResolveHPKEInfo(dc.ctx, recipient, msg)
+		if err != nil {
+			return nil, fmt.Errorf("HPKE info lookup failed")
+		}
+		hpkeOpts.info, hpkeOpts.infoSet = bytes.Clone(info), true
+	}
+	if jwebb.IsHPKE(alg.String()) && (hpkeOpts.pskSet || len(hpkeOpts.info) > 0 || h2.Has(PSKIDKey)) {
+		if err := hpkeOpts.validate(); err != nil {
+			return nil, err
+		}
+		id, present := h2.PSKID()
+		if h2.Has(PSKIDKey) && (!present || len(id) == 0) {
+			return nil, fmt.Errorf("invalid HPKE PSK identifier")
+		}
+		if present && !hpkeOpts.pskSet && dc.pskResolver != nil {
+			secret, err := dc.pskResolver.ResolveHPKEPSK(dc.ctx, bytes.Clone(id))
+			if err != nil || len(secret) == 0 {
+				return nil, fmt.Errorf("HPKE PSK lookup failed")
+			}
+			hpkeOpts.id, hpkeOpts.secret, hpkeOpts.pskSet = bytes.Clone(id), bytes.Clone(secret), true
+		}
+		if present != hpkeOpts.pskSet || (present && !bytes.Equal(id, hpkeOpts.id)) {
+			return nil, fmt.Errorf("HPKE PSK identifier mismatch or missing credentials")
+		}
+		ek, ok := h2.EncapsulatedKey()
+		if !ok {
+			return nil, fmt.Errorf("missing HPKE encapsulated key")
+		}
+		cek, err = hpkeOpen(alg.String(), key, ek, hpkeKEContext(ce.String(), hpkeOpts.info), nil, recipient.EncryptedKey(), hpkeOpts)
+	} else {
+		cek, err = decryptCEK(alg, key, msg, recipient, h2, cekCtx)
+	}
 	if err != nil {
 		return nil, fmt.Errorf(`jwe.Decrypt: failed to decrypt key: %w`, err)
 	}
@@ -840,6 +955,7 @@ type encryptContext struct {
 	authenticatedData []byte
 	builders          []*recipientBuilder
 	protected         Headers
+	contentExplicit   bool
 	builderBuf        [1]recipientBuilder // inline storage for common single-recipient case
 }
 
@@ -859,8 +975,10 @@ func freeEncryptContext(ec *encryptContext) *encryptContext {
 	ec.format = fmtCompact
 	ec.pbes2Count = 0
 	ec.authenticatedData = nil
+	clear(ec.builders)
 	ec.builders = ec.builders[:0]
 	ec.protected = nil
+	ec.contentExplicit = false
 	ec.builderBuf[0] = recipientBuilder{}
 	return ec
 }
@@ -897,9 +1015,11 @@ func (ec *encryptContext) ProcessOptions(options []EncryptOption) error {
 			rb.alg = v
 			rb.key = wk.key
 			rb.headers = wk.headers
+			rb.hpke = wk.hpke
 			ec.builders = append(ec.builders, rb)
 		case identContentEncryptionAlgorithm{}:
 			ec.calg = option.MustGet[jwa.ContentEncryptionAlgorithm](opt)
+			ec.contentExplicit = true
 		case identCompress{}:
 			ec.compression = option.MustGet[jwa.CompressionAlgorithm](opt)
 		case identAuthenticateData{}:
@@ -966,6 +1086,7 @@ func freeMessage(msg *Message) *Message {
 	msg.tag = nil
 	msg.rawProtectedHeaders = nil
 	msg.storeProtectedHeaders = false
+	msg.compact = false
 	return msg
 }
 
@@ -1025,6 +1146,24 @@ func (ec *encryptContext) EncryptMessage(payload []byte, cek []byte) ([]byte, er
 			}
 		}
 	}
+	if isIntegratedHPKE(ec.builders[0].alg.String()) {
+		result, err := ec.encryptIntegrated(payload, cek, protected)
+		if err != nil {
+			return nil, makeHPKEError("HPKE encrypt: %w", err)
+		}
+		return result, nil
+	}
+	if protected.Has(PSKIDKey) {
+		for _, builder := range ec.builders {
+			if !jwebb.IsHPKE(builder.alg.String()) {
+				continue
+			}
+			id, ok := protected.PSKID()
+			if !ok || len(ec.builders) != 1 || !builder.hpke.pskSet || !bytes.Equal(id, builder.hpke.id) {
+				return nil, fmt.Errorf("conflicting HPKE PSK identifier in protected header")
+			}
+		}
+	}
 
 	// There is exactly one content encrypter.
 	contentcrypt, err := content_crypt.NewGeneric(ec.calg)
@@ -1060,6 +1199,9 @@ func (ec *encryptContext) EncryptMessage(payload []byte, cek []byte) ([]byte, er
 
 		rawCEK, err := builder.Build(r, cek, ec.calg)
 		if err != nil {
+			if jwebb.IsHPKE(builder.alg.String()) && !errors.Is(err, HPKEError()) {
+				err = makeHPKEError("HPKE encrypt: %w", err)
+			}
 			return nil, fmt.Errorf(`failed to create recipient #%d: %w`, i, err)
 		}
 		recipients = append(recipients, r)
@@ -1355,6 +1497,7 @@ func parseCompact(buf []byte, storeProtectedHeaders bool) (*Message, error) {
 	}
 
 	m := NewMessage()
+	m.compact = true
 	if err := m.Set(CipherTextKey, ctbuf); err != nil {
 		return nil, fmt.Errorf(`failed to set %s: %w`, CipherTextKey, err)
 	}

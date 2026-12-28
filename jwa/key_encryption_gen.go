@@ -12,7 +12,7 @@ import (
 
 func init() {
 	// builtin values for KeyEncryptionAlgorithm
-	algorithms := make([]KeyEncryptionAlgorithm, 25)
+	algorithms := make([]KeyEncryptionAlgorithm, 31)
 	algorithms[0] = NewKeyEncryptionAlgorithm(tokens.A128GCMKW, WithIsSymmetric(true))
 	algorithms[1] = NewKeyEncryptionAlgorithm(tokens.A128KW, WithIsSymmetric(true))
 	algorithms[2] = NewKeyEncryptionAlgorithm(tokens.A192GCMKW, WithIsSymmetric(true))
@@ -24,20 +24,26 @@ func init() {
 	algorithms[8] = NewKeyEncryptionAlgorithm(tokens.ECDH_ES_A128KW)
 	algorithms[9] = NewKeyEncryptionAlgorithm(tokens.ECDH_ES_A192KW)
 	algorithms[10] = NewKeyEncryptionAlgorithm(tokens.ECDH_ES_A256KW)
-	algorithms[11] = NewKeyEncryptionAlgorithm(tokens.HPKE_0_KE)
-	algorithms[12] = NewKeyEncryptionAlgorithm(tokens.HPKE_1_KE)
-	algorithms[13] = NewKeyEncryptionAlgorithm(tokens.HPKE_2_KE)
-	algorithms[14] = NewKeyEncryptionAlgorithm(tokens.HPKE_3_KE)
-	algorithms[15] = NewKeyEncryptionAlgorithm(tokens.HPKE_4_KE)
-	algorithms[16] = NewKeyEncryptionAlgorithm(tokens.HPKE_7_KE)
-	algorithms[17] = NewKeyEncryptionAlgorithm(tokens.PBES2_HS256_A128KW, WithIsSymmetric(true))
-	algorithms[18] = NewKeyEncryptionAlgorithm(tokens.PBES2_HS384_A192KW, WithIsSymmetric(true))
-	algorithms[19] = NewKeyEncryptionAlgorithm(tokens.PBES2_HS512_A256KW, WithIsSymmetric(true))
-	algorithms[20] = NewKeyEncryptionAlgorithm(tokens.RSA1_5, WithDeprecated(true))
-	algorithms[21] = NewKeyEncryptionAlgorithm(tokens.RSA_OAEP)
-	algorithms[22] = NewKeyEncryptionAlgorithm(tokens.RSA_OAEP_256)
-	algorithms[23] = NewKeyEncryptionAlgorithm(tokens.RSA_OAEP_384)
-	algorithms[24] = NewKeyEncryptionAlgorithm(tokens.RSA_OAEP_512)
+	algorithms[11] = NewKeyEncryptionAlgorithm(tokens.HPKE_0)
+	algorithms[12] = NewKeyEncryptionAlgorithm(tokens.HPKE_0_KE)
+	algorithms[13] = NewKeyEncryptionAlgorithm(tokens.HPKE_1)
+	algorithms[14] = NewKeyEncryptionAlgorithm(tokens.HPKE_1_KE)
+	algorithms[15] = NewKeyEncryptionAlgorithm(tokens.HPKE_2)
+	algorithms[16] = NewKeyEncryptionAlgorithm(tokens.HPKE_2_KE)
+	algorithms[17] = NewKeyEncryptionAlgorithm(tokens.HPKE_3)
+	algorithms[18] = NewKeyEncryptionAlgorithm(tokens.HPKE_3_KE)
+	algorithms[19] = NewKeyEncryptionAlgorithm(tokens.HPKE_4)
+	algorithms[20] = NewKeyEncryptionAlgorithm(tokens.HPKE_4_KE)
+	algorithms[21] = NewKeyEncryptionAlgorithm(tokens.HPKE_7)
+	algorithms[22] = NewKeyEncryptionAlgorithm(tokens.HPKE_7_KE)
+	algorithms[23] = NewKeyEncryptionAlgorithm(tokens.PBES2_HS256_A128KW, WithIsSymmetric(true))
+	algorithms[24] = NewKeyEncryptionAlgorithm(tokens.PBES2_HS384_A192KW, WithIsSymmetric(true))
+	algorithms[25] = NewKeyEncryptionAlgorithm(tokens.PBES2_HS512_A256KW, WithIsSymmetric(true))
+	algorithms[26] = NewKeyEncryptionAlgorithm(tokens.RSA1_5, WithDeprecated(true))
+	algorithms[27] = NewKeyEncryptionAlgorithm(tokens.RSA_OAEP)
+	algorithms[28] = NewKeyEncryptionAlgorithm(tokens.RSA_OAEP_256)
+	algorithms[29] = NewKeyEncryptionAlgorithm(tokens.RSA_OAEP_384)
+	algorithms[30] = NewKeyEncryptionAlgorithm(tokens.RSA_OAEP_512)
 
 	if err := RegisterKeyEncryptionAlgorithm(algorithms...); err != nil {
 		panic(fmt.Sprintf("jwa: failed to register builtin KeyEncryptionAlgorithm: %s", err))
@@ -102,32 +108,62 @@ func ECDH_ES_A256KW() KeyEncryptionAlgorithm {
 	return lookupBuiltinKeyEncryptionAlgorithm(tokens.ECDH_ES_A256KW)
 }
 
-// HPKE_0_KE returns an object representing HPKE-0-KE key encryption (DHKEM(P-256) + HKDF-SHA256 + AES-128-GCM). Based on draft-ietf-jose-hpke-encrypt-16: API is not yet stable.
+// HPKE_0 returns an object representing HPKE-0 integrated encryption.
+func HPKE_0() KeyEncryptionAlgorithm {
+	return lookupBuiltinKeyEncryptionAlgorithm(tokens.HPKE_0)
+}
+
+// HPKE_0_KE returns an object representing HPKE-0-KE key encryption (DHKEM(P-256) + HKDF-SHA256 + AES-128-GCM). Based on draft-ietf-jose-hpke-encrypt-22.
 func HPKE_0_KE() KeyEncryptionAlgorithm {
 	return lookupBuiltinKeyEncryptionAlgorithm(tokens.HPKE_0_KE)
 }
 
-// HPKE_1_KE returns an object representing HPKE-1-KE key encryption (DHKEM(P-384) + HKDF-SHA384 + AES-256-GCM). Based on draft-ietf-jose-hpke-encrypt-16: API is not yet stable.
+// HPKE_1 returns an object representing HPKE-1 integrated encryption.
+func HPKE_1() KeyEncryptionAlgorithm {
+	return lookupBuiltinKeyEncryptionAlgorithm(tokens.HPKE_1)
+}
+
+// HPKE_1_KE returns an object representing HPKE-1-KE key encryption (DHKEM(P-384) + HKDF-SHA384 + AES-256-GCM). Based on draft-ietf-jose-hpke-encrypt-22.
 func HPKE_1_KE() KeyEncryptionAlgorithm {
 	return lookupBuiltinKeyEncryptionAlgorithm(tokens.HPKE_1_KE)
 }
 
-// HPKE_2_KE returns an object representing HPKE-2-KE key encryption (DHKEM(P-521) + HKDF-SHA512 + AES-256-GCM). Based on draft-ietf-jose-hpke-encrypt-16: API is not yet stable.
+// HPKE_2 returns an object representing HPKE-2 integrated encryption.
+func HPKE_2() KeyEncryptionAlgorithm {
+	return lookupBuiltinKeyEncryptionAlgorithm(tokens.HPKE_2)
+}
+
+// HPKE_2_KE returns an object representing HPKE-2-KE key encryption (DHKEM(P-521) + HKDF-SHA512 + AES-256-GCM). Based on draft-ietf-jose-hpke-encrypt-22.
 func HPKE_2_KE() KeyEncryptionAlgorithm {
 	return lookupBuiltinKeyEncryptionAlgorithm(tokens.HPKE_2_KE)
 }
 
-// HPKE_3_KE returns an object representing HPKE-3-KE key encryption (DHKEM(X25519) + HKDF-SHA256 + AES-128-GCM). Based on draft-ietf-jose-hpke-encrypt-16: API is not yet stable.
+// HPKE_3 returns an object representing HPKE-3 integrated encryption.
+func HPKE_3() KeyEncryptionAlgorithm {
+	return lookupBuiltinKeyEncryptionAlgorithm(tokens.HPKE_3)
+}
+
+// HPKE_3_KE returns an object representing HPKE-3-KE key encryption (DHKEM(X25519) + HKDF-SHA256 + AES-128-GCM). Based on draft-ietf-jose-hpke-encrypt-22.
 func HPKE_3_KE() KeyEncryptionAlgorithm {
 	return lookupBuiltinKeyEncryptionAlgorithm(tokens.HPKE_3_KE)
 }
 
-// HPKE_4_KE returns an object representing HPKE-4-KE key encryption (DHKEM(X25519) + HKDF-SHA256 + ChaCha20Poly1305). Based on draft-ietf-jose-hpke-encrypt-16: API is not yet stable.
+// HPKE_4 returns an object representing HPKE-4 integrated encryption.
+func HPKE_4() KeyEncryptionAlgorithm {
+	return lookupBuiltinKeyEncryptionAlgorithm(tokens.HPKE_4)
+}
+
+// HPKE_4_KE returns an object representing HPKE-4-KE legacy key encryption (DHKEM(X25519) + HKDF-SHA256 + ChaCha20Poly1305).
 func HPKE_4_KE() KeyEncryptionAlgorithm {
 	return lookupBuiltinKeyEncryptionAlgorithm(tokens.HPKE_4_KE)
 }
 
-// HPKE_7_KE returns an object representing HPKE-7-KE key encryption (DHKEM(P-256) + HKDF-SHA256 + AES-256-GCM). Based on draft-ietf-jose-hpke-encrypt-16: API is not yet stable.
+// HPKE_7 returns an object representing HPKE-7 integrated encryption.
+func HPKE_7() KeyEncryptionAlgorithm {
+	return lookupBuiltinKeyEncryptionAlgorithm(tokens.HPKE_7)
+}
+
+// HPKE_7_KE returns an object representing HPKE-7-KE key encryption (DHKEM(P-256) + HKDF-SHA256 + AES-256-GCM). Based on draft-ietf-jose-hpke-encrypt-22.
 func HPKE_7_KE() KeyEncryptionAlgorithm {
 	return lookupBuiltinKeyEncryptionAlgorithm(tokens.HPKE_7_KE)
 }

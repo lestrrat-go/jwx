@@ -488,7 +488,9 @@ by `msg.Recipients()`.
 
 # HPKE (Hybrid Public Key Encryption)
 
-jwx v4 supports HPKE-based key encryption as defined in [draft-ietf-jose-hpke-encrypt](https://datatracker.ietf.org/doc/draft-ietf-jose-hpke-encrypt/). HPKE replaces the traditional two-step process (generate a random CEK, then wrap it) with a single KEM+KDF+AEAD operation.
+jwx v4 supports HPKE key encryption and integrated encryption from
+[draft-ietf-jose-hpke-encrypt-22](https://datatracker.ietf.org/doc/draft-ietf-jose-hpke-encrypt/22/).
+Key encryption uses HPKE to encrypt a content encryption key. Integrated encryption uses HPKE directly on the payload.
 
 The following ciphersuites are built in:
 
@@ -498,10 +500,29 @@ The following ciphersuites are built in:
 | `HPKE-1-KE` | DHKEM(P-384) | HKDF-SHA384 | AES-256-GCM |
 | `HPKE-2-KE` | DHKEM(P-521) | HKDF-SHA512 | AES-256-GCM |
 | `HPKE-3-KE` | DHKEM(X25519) | HKDF-SHA256 | AES-128-GCM |
-| `HPKE-4-KE` | DHKEM(X25519) | HKDF-SHA256 | ChaCha20Poly1305 |
+| `HPKE-4-KE` (legacy) | DHKEM(X25519) | HKDF-SHA256 | ChaCha20Poly1305 |
 | `HPKE-7-KE` | DHKEM(P-256) | HKDF-SHA256 | AES-256-GCM |
 
-X448 variants (HPKE-5-KE, HPKE-6-KE) are not built in because Go's standard library does not include X448. They can be provided by a companion module — see [Extension Modules](10-extensions.md#x448).
+The draft no longer defines `HPKE-4-KE`; jwx retains it for existing messages. X448 key encryption is supplied by the
+[X448 extension](10-extensions.md#x448).
+
+The integrated algorithms `HPKE-0`, `HPKE-1`, `HPKE-2`, `HPKE-3`, `HPKE-4`, and `HPKE-7` use the corresponding
+KEM, KDF, and AEAD in the table. They accept one recipient and do not use a separate content encryption algorithm.
+Both core HPKE modes accept base mode and PSK mode. Pass `jwe.WithHPKEPSK(id, secret)` inside `jwe.WithKey` on both
+encryption and decryption. Both byte slices must be nonempty, and the recipient checks the message's PSK identifier.
+`jwe.WithHPKEInfo(info)` supplies optional per-recipient context, which both sides must know. The options copy their
+input bytes; the PSK is never placed in the JWE. The existing extension interfaces support base-mode key encryption.
+Requests for PSK, nonempty context, or integrated encryption through those interfaces return an error.
+
+For decryption with key sets or key providers, `jwe.WithHPKEPSKResolver` looks up the secret using the decoded PSK
+identifier, and `jwe.WithHPKEInfoResolver` supplies recipient-specific context. Header values passed to resolvers are
+untrusted until decryption succeeds. A resolver alone permits base-mode messages. Static and resolver sources for the
+same kind of input cannot be combined in one decrypt call. See their Go documentation for ownership and concurrency.
+
+For key encryption, `jwe.Decrypt` currently requires `enc` in the protected header and does not read HPKE parameters
+from the shared unprotected header. Some draft-compatible JSON messages therefore cannot be decrypted. For flattened
+JSON messages whose `kid` is only in the protected header, `jwe.WithKeySet` may need `jwe.WithRequireKid(false)`, which
+tries keys without matching `kid`.
 
 Encrypt and decrypt with HPKE using the same `jwe.Encrypt` / `jwe.Decrypt` API as any other algorithm. Pass an `*ecdh.PublicKey` or `*ecdsa.PublicKey` for encryption, and the corresponding private key for decryption. `jwk.Key` values are also accepted.
 

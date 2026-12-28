@@ -97,6 +97,7 @@ type withKey struct {
 	alg     jwa.KeyAlgorithm
 	key     any
 	headers Headers
+	hpke    hpkeOptions
 }
 
 type WithKeySuboption interface {
@@ -189,10 +190,23 @@ func WithPerRecipientHeaders(hdr Headers) WithKeySuboption {
 // from `jwe.EncryptOption` (and distinct from `jws.WithKeySuboption`).
 func WithKey(alg jwa.KeyAlgorithm, key any, options ...WithKeySuboption) EncryptDecryptOption {
 	var hdr Headers
+	var hpke hpkeOptions
 	for _, opt := range options {
 		switch opt.Ident() {
 		case identPerRecipientHeaders{}:
 			hdr = option.MustGet[Headers](opt)
+		case identHPKEPSK{}:
+			v := option.MustGet[hpkeOptions](opt)
+			if hpke.pskSet && (!bytes.Equal(hpke.id, v.id) || !bytes.Equal(hpke.secret, v.secret)) {
+				hpke.invalid = true
+			}
+			hpke.id, hpke.secret, hpke.pskSet = v.id, v.secret, true
+		case identHPKEInfo{}:
+			v := option.MustGet[[]byte](opt)
+			if hpke.infoSet && !bytes.Equal(hpke.info, v) {
+				hpke.invalid = true
+			}
+			hpke.info, hpke.infoSet = v, true
 		}
 	}
 
@@ -200,6 +214,7 @@ func WithKey(alg jwa.KeyAlgorithm, key any, options ...WithKeySuboption) Encrypt
 		alg:     alg,
 		key:     key,
 		headers: hdr,
+		hpke:    hpke,
 	})}
 }
 

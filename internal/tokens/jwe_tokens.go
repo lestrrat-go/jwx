@@ -35,6 +35,12 @@ const (
 
 	// HPKE Key Encryption algorithms (draft-ietf-jose-hpke-encrypt)
 	HPKE_0_KE = "HPKE-0-KE"
+	HPKE_0    = "HPKE-0"
+	HPKE_1    = "HPKE-1"
+	HPKE_2    = "HPKE-2"
+	HPKE_3    = "HPKE-3"
+	HPKE_4    = "HPKE-4"
+	HPKE_7    = "HPKE-7"
 	HPKE_1_KE = "HPKE-1-KE"
 	HPKE_2_KE = "HPKE-2-KE"
 	HPKE_3_KE = "HPKE-3-KE"

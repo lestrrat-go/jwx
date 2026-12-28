@@ -415,7 +415,9 @@ func (m *Message) UnmarshalJSON(buf []byte) error {
 	}
 	m.cipherText = ctbuf
 
-	if len(proxy.InitializationVector) == 0 {
+	alg, _ := h.Algorithm()
+	integrated := isIntegratedHPKE(alg.String())
+	if len(proxy.InitializationVector) == 0 && !integrated {
 		return fmt.Errorf(`missing or empty "iv" field`)
 	}
 	ivbuf, err := base64.DecodeString(proxy.InitializationVector)
@@ -424,7 +426,7 @@ func (m *Message) UnmarshalJSON(buf []byte) error {
 	}
 	m.initializationVector = ivbuf
 
-	if len(proxy.Tag) == 0 {
+	if len(proxy.Tag) == 0 && !integrated {
 		return fmt.Errorf(`missing or empty "tag" field`)
 	}
 	tagbuf, err := base64.DecodeString(proxy.Tag)

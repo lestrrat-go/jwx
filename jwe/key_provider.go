@@ -77,8 +77,9 @@ type KeySink interface {
 }
 
 type algKeyPair struct {
-	alg jwa.KeyAlgorithm
-	key any
+	alg  jwa.KeyAlgorithm
+	key  any
+	hpke hpkeOptions
 }
 
 type algKeySink struct {
@@ -88,17 +89,24 @@ type algKeySink struct {
 
 func (s *algKeySink) Key(alg jwa.KeyEncryptionAlgorithm, key any) {
 	s.mu.Lock()
-	s.list = append(s.list, algKeyPair{alg, key})
+	s.list = append(s.list, algKeyPair{alg: alg, key: key})
 	s.mu.Unlock()
 }
 
 type staticKeyProvider struct {
-	alg jwa.KeyEncryptionAlgorithm
-	key any
+	alg  jwa.KeyEncryptionAlgorithm
+	key  any
+	hpke hpkeOptions
 }
 
 func (kp *staticKeyProvider) FetchKeys(_ context.Context, sink KeySink, _ Recipient, _ *Message) error {
-	sink.Key(kp.alg, kp.key)
+	if s, ok := sink.(*algKeySink); ok {
+		s.mu.Lock()
+		s.list = append(s.list, algKeyPair{alg: kp.alg, key: kp.key, hpke: kp.hpke})
+		s.mu.Unlock()
+	} else {
+		sink.Key(kp.alg, kp.key)
+	}
 	return nil
 }
 
