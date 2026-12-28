@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/lestrrat-go/jwx/v4/jwa"
@@ -88,6 +89,21 @@ func TestHPKERejectsPSKID(t *testing.T) {
 	decrypted, err := jwe.Decrypt(encrypted, jwe.WithKey(alg, priv))
 	require.NoError(t, err)
 	require.Equal(t, payload, decrypted)
+	compact, err := jwe.Encrypt(payload, jwe.WithKey(alg, priv.PublicKey()),
+		jwe.WithContentEncryption(jwa.A128GCM()))
+	require.NoError(t, err)
+	parts := strings.Split(string(compact), ".")
+	require.Len(t, parts, 5)
+	raw, err := base64.RawURLEncoding.DecodeString(parts[0])
+	require.NoError(t, err)
+	var compactHeaders map[string]any
+	require.NoError(t, json.Unmarshal(raw, &compactHeaders))
+	compactHeaders[jwe.PSKIDKey] = ""
+	raw, err = json.Marshal(compactHeaders)
+	require.NoError(t, err)
+	parts[0] = base64.RawURLEncoding.EncodeToString(raw)
+	_, err = jwe.Decrypt([]byte(strings.Join(parts, ".")), jwe.WithKey(alg, priv))
+	require.ErrorContains(t, err, "psk_id")
 
 	h := jwe.NewHeaders()
 	require.NoError(t, h.Set(jwe.PSKIDKey, []byte{1}))
