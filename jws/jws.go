@@ -430,7 +430,7 @@ func parseCompact(data []byte, strict bool) (m *Message, err error) {
 }
 
 func parse(protected, payload, signature []byte, strict bool) (*Message, error) {
-	decodedHeader, err := decodeJWSBase64(protected, strict)
+	decodedHeader, err := base64.Decode(protected, base64.Canonical(strict))
 	if err != nil {
 		return nil, fmt.Errorf(`failed to decode protected headers: %w`, err)
 	}
@@ -445,14 +445,14 @@ func parse(protected, payload, signature []byte, strict bool) (*Message, error) 
 	if !b64 {
 		decodedPayload = payload
 	} else {
-		v, err := decodeJWSBase64(payload, strict)
+		v, err := base64.Decode(payload, base64.Canonical(strict))
 		if err != nil {
 			return nil, fmt.Errorf(`failed to decode payload: %w`, err)
 		}
 		decodedPayload = v
 	}
 
-	decodedSignature, err := decodeJWSBase64(signature, strict)
+	decodedSignature, err := base64.Decode(signature, base64.Canonical(strict))
 	if err != nil {
 		return nil, fmt.Errorf(`failed to decode signature: %w`, err)
 	}

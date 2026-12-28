@@ -4,7 +4,6 @@ go_library(
     name = "jws",
     srcs = [
         "accessors.go",
-        "base64.go",
         "errors.go",
         "headers.go",
         "headers_gen.go",
