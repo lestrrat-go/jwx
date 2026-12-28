@@ -135,7 +135,7 @@ func (nilEmptyDecoder) Decode(src []byte) ([]byte, error) {
 func TestHPKENilEmptyDecoder(t *testing.T) {
 	const child = "JWX_TEST_NIL_EMPTY_DECODER"
 	if os.Getenv(child) == "" {
-		cmd := exec.Command(os.Args[0], "-test.run=^TestHPKENilEmptyDecoder$")
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestHPKENilEmptyDecoder$")
 		cmd.Env = append(os.Environ(), child+"=1")
 		output, err := cmd.CombinedOutput()
 		require.NoError(t, err, "%s", output)
