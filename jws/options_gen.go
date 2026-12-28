@@ -203,6 +203,7 @@ type identPublicHeaders struct{}
 type identRequireKid struct{}
 type identSerialization struct{}
 type identSkipAlgorithmMatch struct{}
+type identStrictBase64 struct{}
 type identStrictECDSA struct{}
 type identUseDefault struct{}
 type identValidateKey struct{}
@@ -282,6 +283,10 @@ func (identSerialization) String() string {
 
 func (identSkipAlgorithmMatch) String() string {
 	return "WithSkipAlgorithmMatch"
+}
+
+func (identStrictBase64) String() string {
+	return "WithStrictBase64"
 }
 
 func (identStrictECDSA) String() string {
@@ -644,6 +649,24 @@ func WithCompact() SignVerifyParseOption {
 // risk.
 func WithSkipAlgorithmMatch(v bool) VerifyOption {
 	return &verifyOption{option.New(identSkipAlgorithmMatch{}, v)}
+}
+
+// WithStrictBase64 selects canonical unpadded Base64url decoding for JWS
+// protected headers, signatures, and encoded payloads in Parse and Verify.
+// It rejects padding, line breaks, standard alphabet characters, and nonzero
+// trailing bits. The default and false use the configured decoder; true
+// bypasses it. Raw and detached payloads are unaffected. Direct JSON
+// unmarshaling, VerifyCompactFast, and jwsbb helpers do not accept this option.
+// For JWT parsing use jwt.WithVerifyOption(jws.WithStrictBase64(true));
+// the wrapper also applies to unverified parsing and disables fast verification.
+// VerifyCompactFast also permits some noncanonical spellings. Use Parse or
+// Verify with this option when canonical input is required.
+//
+// The last repeated setting wins. This option does not change the encoder:
+// a custom encoder may emit input that strict decoding rejects, or produce
+// a different signing input during verification.
+func WithStrictBase64(v bool) VerifyOption {
+	return &verifyOption{option.New(identStrictBase64{}, v)}
 }
 
 // WithStrictECDSA makes `jws.Sign()` and `jws.Verify()` reject anything RFC 7518 forbids for
