@@ -50,6 +50,7 @@ go_test(
         "jwt_crit_test.go",
         "jwt_test.go",
         "options_gen_test.go",
+        "strict_base64_test.go",
         "token_options_test.go",
         "token_test.go",
         "validate_test.go",

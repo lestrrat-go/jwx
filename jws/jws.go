@@ -311,6 +311,7 @@ func detectParseFormat(src []byte) int {
 // On error, returns a jws.ParseError.
 func Parse(src []byte, options ...ParseOption) (*Message, error) {
 	maxSigs := int(maxSignatures.Load())
+	var strictBase64 bool
 
 	var formats int
 	for _, option := range options {
@@ -325,6 +326,10 @@ func Parse(src []byte, options ...ParseOption) (*Message, error) {
 				formats |= fmtJSON
 			case fmtCompact:
 				formats |= fmtCompact
+			}
+		case identStrictBase64{}:
+			if err := option.Value(&strictBase64); err != nil {
+				return nil, makeParseError(`jws.Parse`, `failed to retrieve strict-base64 option value: %w`, err)
 			}
 		case identMaxSignatures{}:
 			if err := option.Value(&maxSigs); err != nil {
@@ -342,13 +347,13 @@ func Parse(src []byte, options ...ParseOption) (*Message, error) {
 	}
 
 	if formats&fmtCompact == fmtCompact {
-		msg, err := parseCompact(src)
+		msg, err := parseCompact(src, strictBase64)
 		if err != nil {
 			return nil, makeParseError(`jws.Parse`, `failed to parse compact format: %w`, err)
 		}
 		return msg, nil
 	} else if formats&fmtJSON == fmtJSON {
-		msg, err := parseJSON(src, maxSigs)
+		msg, err := parseJSON(src, maxSigs, strictBase64)
 		if err != nil {
 			return nil, makeParseError(`jws.Parse`, `failed to parse JSON format: %w`, err)
 		}
@@ -386,10 +391,10 @@ func ParseReader(src io.Reader, options ...ParseOption) (*Message, error) {
 	return Parse(buf, options...)
 }
 
-func parseJSON(data []byte, maxSigs int) (result *Message, err error) {
+func parseJSON(data []byte, maxSigs int, strict bool) (result *Message, err error) {
 	var m Message
 	m.maxSignatures = maxSigs
-	if err := json.Unmarshal(data, &m); err != nil {
+	if err := m.unmarshalJSON(data, strict); err != nil {
 		return nil, fmt.Errorf(`failed to unmarshal jws message: %w`, err)
 	}
 	return &m, nil
@@ -437,16 +442,16 @@ func SplitCompactReader(rdr io.Reader) ([]byte, []byte, []byte, error) {
 	return hdr, payload, signature, nil
 }
 
-func parseCompact(data []byte) (m *Message, err error) {
+func parseCompact(data []byte, strict bool) (m *Message, err error) {
 	protected, payload, signature, err := jwsbb.SplitCompact(data)
 	if err != nil {
 		return nil, makeParseError(`jws.Parse`, `invalid compact serialization format: %w`, err)
 	}
-	return parse(protected, payload, signature)
+	return parse(protected, payload, signature, strict)
 }
 
-func parse(protected, payload, signature []byte) (*Message, error) {
-	decodedHeader, err := base64.Decode(protected)
+func parse(protected, payload, signature []byte, strict bool) (*Message, error) {
+	decodedHeader, err := base64.Decode(protected, strict)
 	if err != nil {
 		return nil, fmt.Errorf(`failed to decode protected headers: %w`, err)
 	}
@@ -461,14 +466,14 @@ func parse(protected, payload, signature []byte) (*Message, error) {
 	if !b64 {
 		decodedPayload = payload
 	} else {
-		v, err := base64.Decode(payload)
+		v, err := base64.Decode(payload, strict)
 		if err != nil {
 			return nil, fmt.Errorf(`failed to decode payload: %w`, err)
 		}
 		decodedPayload = v
 	}
 
-	decodedSignature, err := base64.Decode(signature)
+	decodedSignature, err := base64.Decode(signature, strict)
 	if err != nil {
 		return nil, fmt.Errorf(`failed to decode signature: %w`, err)
 	}
@@ -826,7 +831,7 @@ func VerifyCompactFast(key any, compact []byte, alg jwa.SignatureAlgorithm) ([]b
 		return nil, verifyError{verificationError{fmt.Errorf(`jws.Verify: protected header %q %q does not match caller-supplied algorithm %q`, AlgorithmKey, hdrAlg, algstr)}}
 	}
 
-	signature, err := base64.Decode(encodedSig)
+	signature, err := base64.Decode(encodedSig, false)
 	if err != nil {
 		return nil, makeVerifyError("failed to decode signature: %w", err)
 	}
@@ -855,7 +860,7 @@ func VerifyCompactFast(key any, compact []byte, alg jwa.SignatureAlgorithm) ([]b
 		}
 	}
 
-	decoded, err := base64.Decode(payload)
+	decoded, err := base64.Decode(payload, false)
 	if err != nil {
 		return nil, makeVerifyError("failed to decode payload: %w", err)
 	}

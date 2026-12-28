@@ -82,7 +82,7 @@ func (h *stdHeaders) Encode() ([]byte, error) {
 
 func (h *stdHeaders) Decode(buf []byte) error {
 	// base64 json string -> json object representation of header
-	decoded, err := base64.Decode(buf)
+	decoded, err := base64.Decode(buf, false)
 	if err != nil {
 		return fmt.Errorf(`failed to unmarshal base64 encoded buffer: %w`, err)
 	}

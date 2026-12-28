@@ -69,7 +69,7 @@ func (h *header) jwsbbHeader() {}
 //
 // This function is experimental and may change or be removed in the future.
 func HeaderParseCompact(buf []byte) Header {
-	decoded, err := base64.Decode(buf)
+	decoded, err := base64.Decode(buf, false)
 	if err != nil {
 		return &header{err: err}
 	}
