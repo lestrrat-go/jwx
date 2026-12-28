@@ -133,7 +133,7 @@ func (rejectingDecoder) Decode([]byte) ([]byte, error) {
 
 func TestStrictBase64CustomDecoder(t *testing.T) {
 	if os.Getenv("JWX_STRICT_DECODER_CHILD") != "1" {
-		cmd := exec.Command(os.Args[0], "-test.run=^TestStrictBase64CustomDecoder$")
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestStrictBase64CustomDecoder$")
 		cmd.Env = append(os.Environ(), "JWX_STRICT_DECODER_CHILD=1")
 		output, err := cmd.CombinedOutput()
 		require.NoError(t, err, "%s", output)

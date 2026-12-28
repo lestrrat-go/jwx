@@ -20,6 +20,13 @@ func TestStrictBase64JWSOption(t *testing.T) {
 	_, err = jwt.ParseInsecure(signed, strict)
 	require.NoError(t, err)
 	parts := strings.Split(string(signed), ".")
+	parts[2] = parts[2][:2] + "\n" + parts[2][2:]
+	lineBreak := []byte(strings.Join(parts, "."))
+	_, err = jwt.Parse(lineBreak, jwt.WithKey(jwa.HS256(), key))
+	require.NoError(t, err)
+	_, err = jwt.Parse(lineBreak, jwt.WithKey(jwa.HS256(), key), strict)
+	require.ErrorIs(t, err, jws.ParseError())
+	parts = strings.Split(string(signed), ".")
 	parts[2] += "="
 	bad := []byte(strings.Join(parts, "."))
 	_, err = jwt.Parse(bad, jwt.WithKey(jwa.HS256(), key), strict)
@@ -53,7 +60,7 @@ func TestStrictBase64NestedAndJSON(t *testing.T) {
 	_, err = jwt.ParseInsecure(outer, strict)
 	require.Error(t, err)
 	_, err = jwt.Parse(outer, jwt.WithKey(jwa.HS256(), key), strict)
-	require.Error(t, err)
+	require.ErrorIs(t, err, jws.ParseError())
 	jsonJWS, err := jws.Sign([]byte(`{"sub":"alice"}`), jws.WithKey(jwa.HS256(), key), jws.WithJSON())
 	require.NoError(t, err)
 	_, err = jwt.Parse(jsonJWS, jwt.WithKey(jwa.HS256(), key), strict, jwt.WithVerifyOption(jws.WithJSON()))
