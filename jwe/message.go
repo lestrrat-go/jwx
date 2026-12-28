@@ -395,7 +395,6 @@ func (m *Message) UnmarshalJSON(buf []byte) error {
 	m.protectedHeaderNames = nil
 	m.unprotectedHeaderNames = nil
 	m.unprotectedHeaders = nil
-	m.authenticatedData = nil
 	m.rawProtectedHeaders = nil
 	var proxy messageMarshalProxy
 	proxy.UnprotectedHeaders = NewHeaders()
