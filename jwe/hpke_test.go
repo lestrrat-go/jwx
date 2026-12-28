@@ -5,13 +5,183 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
 	"testing"
 
+	"github.com/lestrrat-go/jwx/v4"
 	"github.com/lestrrat-go/jwx/v4/jwa"
 	"github.com/lestrrat-go/jwx/v4/jwe"
 	"github.com/lestrrat-go/jwx/v4/jwk"
 	"github.com/stretchr/testify/require"
 )
+
+func TestHPKERejectsPSKID(t *testing.T) {
+	alg := jwa.HPKE_0_KE()
+	priv := genP256(t)
+	payload := []byte("base mode")
+	for _, value := range [][]byte{{}, {1}} {
+		for _, location := range []string{"protected", "recipient"} {
+			t.Run(fmt.Sprintf("encrypt/%s/%x", location, value), func(t *testing.T) {
+				h := jwe.NewHeaders()
+				require.NoError(t, h.Set(jwe.PSKIDKey, value))
+				called := false
+				custom := jwe.KeyEncryptFunc{Alg: alg, Encrypt: func([]byte) ([]byte, error) {
+					called = true
+					return nil, nil
+				}}
+				for _, key := range []any{priv.PublicKey(), custom} {
+					opts := []jwe.EncryptOption{jwe.WithContentEncryption(jwa.A128GCM())}
+					if location == "protected" {
+						opts = append(opts, jwe.WithKey(alg, key), jwe.WithProtectedHeaders(h))
+					} else {
+						opts = append(opts, jwe.WithKey(alg, key, jwe.WithPerRecipientHeaders(h)))
+					}
+					_, err := jwe.Encrypt(payload, opts...)
+					require.ErrorContains(t, err, "psk_id")
+				}
+				require.False(t, called)
+			})
+		}
+	}
+
+	encrypted, err := jwe.Encrypt(payload, jwe.WithKey(alg, priv.PublicKey()),
+		jwe.WithContentEncryption(jwa.A128GCM()), jwe.WithJSON())
+	require.NoError(t, err)
+	for _, location := range []string{"protected", "unprotected", "header"} {
+		for _, value := range []string{"", "AQ"} {
+			t.Run(fmt.Sprintf("decrypt/%s/%q", location, value), func(t *testing.T) {
+				var msg map[string]json.RawMessage
+				require.NoError(t, json.Unmarshal(encrypted, &msg))
+				if location == "protected" {
+					var encoded string
+					require.NoError(t, json.Unmarshal(msg[location], &encoded))
+					raw, err := base64.RawURLEncoding.DecodeString(encoded)
+					require.NoError(t, err)
+					var headers map[string]any
+					require.NoError(t, json.Unmarshal(raw, &headers))
+					headers[jwe.PSKIDKey] = value
+					raw, err = json.Marshal(headers)
+					require.NoError(t, err)
+					msg[location], err = json.Marshal(base64.RawURLEncoding.EncodeToString(raw))
+					require.NoError(t, err)
+				} else {
+					msg[location], err = json.Marshal(map[string]string{jwe.PSKIDKey: value})
+					require.NoError(t, err)
+				}
+				modified, err := json.Marshal(msg)
+				require.NoError(t, err)
+				called := false
+				custom := jwe.KeyDecryptFunc(func(jwa.KeyEncryptionAlgorithm, []byte, jwe.Recipient, *jwe.Message) ([]byte, error) {
+					called = true
+					return nil, nil
+				})
+				for _, key := range []any{priv, custom} {
+					_, err := jwe.Decrypt(modified, jwe.WithKey(alg, key))
+					require.ErrorContains(t, err, "psk_id")
+				}
+				require.False(t, called)
+			})
+		}
+	}
+
+	t.Run("decrypt/shared algorithm and recipient psk_id", func(t *testing.T) {
+		var msg map[string]json.RawMessage
+		require.NoError(t, json.Unmarshal(encrypted, &msg))
+		var encoded string
+		require.NoError(t, json.Unmarshal(msg["protected"], &encoded))
+		raw, err := base64.RawURLEncoding.DecodeString(encoded)
+		require.NoError(t, err)
+		var headers map[string]any
+		require.NoError(t, json.Unmarshal(raw, &headers))
+		delete(headers, "alg")
+		raw, err = json.Marshal(headers)
+		require.NoError(t, err)
+		msg["protected"], err = json.Marshal(base64.RawURLEncoding.EncodeToString(raw))
+		require.NoError(t, err)
+		msg["unprotected"] = json.RawMessage(`{"alg":"HPKE-0-KE"}`)
+		msg["header"] = json.RawMessage(`{"psk_id":""}`)
+		modified, err := json.Marshal(msg)
+		require.NoError(t, err)
+		called := false
+		custom := jwe.KeyDecryptFunc(func(jwa.KeyEncryptionAlgorithm, []byte, jwe.Recipient, *jwe.Message) ([]byte, error) {
+			called = true
+			return nil, nil
+		})
+		_, err = jwe.Decrypt(modified, jwe.WithKey(alg, custom))
+		require.ErrorContains(t, err, "psk_id")
+		require.False(t, called)
+	})
+
+	decrypted, err := jwe.Decrypt(encrypted, jwe.WithKey(alg, priv))
+	require.NoError(t, err)
+	require.Equal(t, payload, decrypted)
+	compact, err := jwe.Encrypt(payload, jwe.WithKey(alg, priv.PublicKey()),
+		jwe.WithContentEncryption(jwa.A128GCM()))
+	require.NoError(t, err)
+	parts := strings.Split(string(compact), ".")
+	require.Len(t, parts, 5)
+	raw, err := base64.RawURLEncoding.DecodeString(parts[0])
+	require.NoError(t, err)
+	var compactHeaders map[string]any
+	require.NoError(t, json.Unmarshal(raw, &compactHeaders))
+	compactHeaders[jwe.PSKIDKey] = ""
+	raw, err = json.Marshal(compactHeaders)
+	require.NoError(t, err)
+	parts[0] = base64.RawURLEncoding.EncodeToString(raw)
+	_, err = jwe.Decrypt([]byte(strings.Join(parts, ".")), jwe.WithKey(alg, priv))
+	require.ErrorContains(t, err, "psk_id")
+
+	h := jwe.NewHeaders()
+	require.NoError(t, h.Set(jwe.PSKIDKey, []byte{1}))
+	key := make([]byte, 16)
+	nonHPKE, err := jwe.Encrypt(payload, jwe.WithKey(jwa.DIRECT(), key),
+		jwe.WithContentEncryption(jwa.A128GCM()), jwe.WithProtectedHeaders(h))
+	require.NoError(t, err)
+	decrypted, err = jwe.Decrypt(nonHPKE, jwe.WithKey(jwa.DIRECT(), key))
+	require.NoError(t, err)
+	require.Equal(t, payload, decrypted)
+	_, err = jwe.Decrypt(nonHPKE, jwe.WithKey(alg, priv))
+	_, ok := errors.AsType[jwe.AlgorithmMismatchError](err)
+	require.True(t, ok, "expected algorithm mismatch: %v", err)
+}
+
+type nilEmptyDecoder struct{}
+
+func (nilEmptyDecoder) Decode(src []byte) ([]byte, error) {
+	if len(src) == 0 {
+		return nil, nil
+	}
+	return base64.RawURLEncoding.DecodeString(string(src))
+}
+
+func TestHPKENilEmptyDecoder(t *testing.T) {
+	const child = "JWX_TEST_NIL_EMPTY_DECODER"
+	if os.Getenv(child) == "" {
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestHPKENilEmptyDecoder$")
+		cmd.Env = append(os.Environ(), child+"=1")
+		output, err := cmd.CombinedOutput()
+		require.NoError(t, err, "%s", output)
+		return
+	}
+	priv := genP256(t)
+	encrypted, err := jwe.Encrypt([]byte("test"), jwe.WithKey(jwa.HPKE_0_KE(), priv.PublicKey()),
+		jwe.WithContentEncryption(jwa.A128GCM()), jwe.WithJSON())
+	require.NoError(t, err)
+	var msg map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(encrypted, &msg))
+	msg["unprotected"] = json.RawMessage(`{"psk_id":""}`)
+	modified, err := json.Marshal(msg)
+	require.NoError(t, err)
+	require.NoError(t, jwx.Settings(jwx.WithBase64Decoder(nilEmptyDecoder{})))
+	_, err = jwe.Decrypt(modified, jwe.WithKey(jwa.HPKE_0_KE(), priv))
+	require.ErrorContains(t, err, "psk_id")
+}
 
 // hpkeAlgKey pairs an HPKE-KE algorithm with a function that generates the
 // appropriate key pair (public key for encrypt, private key for decrypt).

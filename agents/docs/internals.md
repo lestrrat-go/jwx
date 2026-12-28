@@ -24,6 +24,8 @@ invoked via subcommand through `scripts/jwxcodegen.sh`.
 | `genjwa` | `generate-jwa` | `jwa/objects.yml` | `jwa/*_gen.go` |
 | `genreadfile` | `generate-readfile` | (none) | `{jwk,jws,jwe,jwt}/io_gen.go` — `ParseFS` + deprecated `ReadFile` |
 
+The generated JWE header decoder preserves a present empty `psk_id` even when a custom base64 decoder returns nil.
+
 ### Commands
 
 ```bash

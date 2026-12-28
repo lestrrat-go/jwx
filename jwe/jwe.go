@@ -794,6 +794,9 @@ func (dc *decryptContext) decryptContent(msg *Message, alg jwa.KeyEncryptionAlgo
 	if declaredAlg != alg {
 		return nil, decryptError{fmt.Errorf(`jwe.Decrypt: %w`, AlgorithmMismatchError{Expected: alg, Got: declaredAlg})}
 	}
+	if jwebb.IsHPKE(alg.String()) && protectedHeaders.Has(PSKIDKey) {
+		return nil, fmt.Errorf(`jwe.Decrypt: HPKE does not support %q`, PSKIDKey)
+	}
 	h2 := protectedHeaders
 
 	// Create content cipher (needed by RSA-1.5 for key size, and for content decryption)
@@ -1027,6 +1030,15 @@ func freeRecipientSlice(rs []Recipient) []Recipient {
 }
 
 func (ec *encryptContext) EncryptMessage(payload []byte, cek []byte) ([]byte, error) {
+	for _, builder := range ec.builders {
+		if jwebb.IsHPKE(builder.alg.String()) {
+			for _, h := range []Headers{ec.protected, builder.headers} {
+				if h != nil && h.Has(PSKIDKey) {
+					return nil, fmt.Errorf(`jwe.Encrypt: HPKE does not support %q`, PSKIDKey)
+				}
+			}
+		}
+	}
 	// Get protected headers from pool and copy contents from context.
 	// We use the concrete *stdHeaders type to enable lock-free field
 	// access since pool-obtained headers are not shared.

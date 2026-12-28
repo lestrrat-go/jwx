@@ -761,6 +761,9 @@ func (h *stdHeaders) UnmarshalJSON(buf []byte) error {
 			if err := json.AssignNextBytesToken(&h.pskID, dec); err != nil {
 				return fmt.Errorf(`failed to decode value for key %s: %w`, PSKIDKey, err)
 			}
+			if h.pskID == nil {
+				h.pskID = []byte{}
+			}
 		case TypeKey:
 			if err := json.AssignNextStringToken(&h.typ, dec, nil); err != nil {
 				return fmt.Errorf(`failed to decode value for key %s: %w`, TypeKey, err)
