@@ -70,6 +70,28 @@ func TestSanityCheck_JWEExamplePayload(t *testing.T) {
 	require.Equal(t, expected, []byte(examplePayload), "examplePayload OK")
 }
 
+func requireCompactJSONFields(t *testing.T, compact, parsed *jwe.Message) {
+	t.Helper()
+	protected, err := json.Marshal(compact.ProtectedHeaders())
+	require.NoError(t, err)
+	parsedProtected, err := json.Marshal(parsed.ProtectedHeaders())
+	require.NoError(t, err)
+	require.JSONEq(t, string(protected), string(parsedProtected))
+	require.Nil(t, compact.UnprotectedHeaders())
+	require.Nil(t, parsed.UnprotectedHeaders())
+	require.Equal(t, compact.AuthenticatedData(), parsed.AuthenticatedData())
+	require.Equal(t, compact.InitializationVector(), parsed.InitializationVector())
+	require.Equal(t, compact.CipherText(), parsed.CipherText())
+	require.Equal(t, compact.Tag(), parsed.Tag())
+	require.Len(t, compact.Recipients(), 1)
+	require.Len(t, parsed.Recipients(), 1)
+	require.Equal(t, compact.Recipients()[0].EncryptedKey(), parsed.Recipients()[0].EncryptedKey())
+	alg, ok := compact.Recipients()[0].Headers().Algorithm()
+	require.True(t, ok)
+	require.Equal(t, jwa.RSA_OAEP(), alg)
+	require.Empty(t, parsed.Recipients()[0].Headers().Keys())
+}
+
 func TestParse(t *testing.T) {
 	const s = `eyJhbGciOiJSU0EtT0FFUCIsImVuYyI6IkEyNTZHQ00ifQ.OKOawDo13gRp2ojaHV7LFpZcgV7T6DVZKTyKOMTYUmKoTCVJRgckCL9kiMT03JGeipsEdY3mx_etLbbWSrFr05kLzcSr4qKAq7YN7e9jwQRb23nfa6c9d-StnImGyFDbSv04uVuxIp5Zms1gNxKKK2Da14B8S4rzVRltdYwam_lDp5XnZAYpQdb76FdIKLaVmqgfwX7XWRxv2322i-vDxRfqNzo_tETKzpVLzfiwQyeyPGLBIO56YJ7eObdv0je81860ppamavo35UgoRdbYaBcoh9QcfylQr66oc6vFWXRcZ_ZT2LawVCWTIy3brGPi6UklfCpIMfIjf7iGdXKHzg.48V1_ALb6US04U3b.5eym8TW_c8SuK0ltJ3rpYIzOeDQz7TALvtu6UG9oMo4vpzs9tX_EFShS8iB7j6jiSdiwkIr3ajwQzaBtQD_A.XFBoMYUZodetZdvTiFvSkQ`
 	t.Run("Compact format", func(t *testing.T) {
@@ -125,7 +147,10 @@ func TestParse(t *testing.T) {
 
 		msg2, err := jwe.Parse(buf)
 		require.NoError(t, err, "Parsing JWE in JSON format should succeed")
-		require.Equal(t, msg, msg2, "messages should match")
+		requireCompactJSONFields(t, msg, msg2)
+		plaintext, err := jwe.Decrypt(buf, jwe.WithKey(jwa.RSA_OAEP(), &rsaPrivKey))
+		require.NoError(t, err)
+		require.Equal(t, examplePayload, string(plaintext))
 	})
 }
 
@@ -272,7 +297,10 @@ func TestParse_RSAES_OAEP_AES_GCM(t *testing.T) {
 
 		m2 := jwe.NewMessage()
 		require.NoError(t, json.Unmarshal(buf, m2), `json.Unmarshal should succeed`)
-		require.Equal(t, msg, m2, `messages should be the same after roundtrip`)
+		requireCompactJSONFields(t, msg, m2)
+		plaintext, err := jwe.Decrypt(buf, jwe.WithKey(jwa.RSA_OAEP(), rawkey))
+		require.NoError(t, err)
+		require.Equal(t, payload, string(plaintext))
 	})
 }
 

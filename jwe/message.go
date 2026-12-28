@@ -450,7 +450,7 @@ func (m *Message) UnmarshalJSON(buf []byte) error {
 	// if this were a flattened message, we would see a "header" and "ciphertext"
 	// field. TODO: do both of these conditions need to meet, or just one?
 	if proxy.Headers != nil || len(proxy.EncryptedKey) > 0 {
-		recipient := NewRecipient()
+		recipient := &stdRecipient{headers: NewHeaders()}
 
 		// `"headers"` could be empty. If that's the case, just skip the
 		// following unmarshaling step
@@ -463,7 +463,7 @@ func (m *Message) UnmarshalJSON(buf []byte) error {
 			if err := recipient.SetHeaders(hdrs); err != nil {
 				return fmt.Errorf(`failed to set new headers: %w`, err)
 			}
-			recipient.(*stdRecipient).wireNames, err = headerWireNames(proxy.Headers)
+			recipient.wireNames, err = headerWireNames(proxy.Headers)
 			if err != nil {
 				return err
 			}

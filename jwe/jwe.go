@@ -554,9 +554,12 @@ func (dc *decryptContext) DecryptMessage(buf []byte) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf(`failed to snapshot protected headers: %w`, err)
 	}
-	unprotected, err := snapshotHeaders(msg.unprotectedHeaders)
-	if err != nil {
-		return nil, fmt.Errorf(`failed to snapshot shared headers: %w`, err)
+	var unprotected Headers
+	if msg.unprotectedHeaders != nil {
+		unprotected, err = snapshotHeaders(msg.unprotectedHeaders)
+		if err != nil {
+			return nil, fmt.Errorf(`failed to snapshot shared headers: %w`, err)
+		}
 	}
 	shared, err := mergeHeaderSources(protected, unprotected)
 	if err != nil {
@@ -594,10 +597,12 @@ func (dc *decryptContext) DecryptMessage(buf []byte) ([]byte, error) {
 			recipientErrors[i] = err
 			continue
 		}
-		rh, err = snapshotHeaders(rh)
-		if err != nil {
-			recipientErrors[i] = err
-			continue
+		if rh != nil {
+			rh, err = snapshotHeaders(rh)
+			if err != nil {
+				recipientErrors[i] = err
+				continue
+			}
 		}
 		resolved[i], err = mergeHeaderSources(shared, rh)
 		if err != nil {

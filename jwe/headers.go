@@ -147,7 +147,7 @@ func (h *stdHeaders) Decode(buf []byte) error {
 
 func headerWireNames(raw []byte) (map[string]struct{}, error) {
 	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
-		return nil, nil
+		return map[string]struct{}{}, nil
 	}
 	p, err := json.ParseFieldProbe(raw)
 	if err != nil {
@@ -201,20 +201,17 @@ func checkHeaderOverlap(a, b map[string]struct{}) error {
 
 // snapshotHeaders isolates the fields used by decryption from callback edits.
 func snapshotHeaders(h Headers) (Headers, error) {
-	if h == nil {
-		return nil, nil
-	}
-	copy, err := h.Clone()
+	cloned, err := h.Clone()
 	if err != nil {
 		return nil, err
 	}
-	if std, ok := copy.(*stdHeaders); ok && std.ephemeralPublicKey != nil {
+	if std, ok := cloned.(*stdHeaders); ok && std.ephemeralPublicKey != nil {
 		std.ephemeralPublicKey, err = std.ephemeralPublicKey.Clone()
 		if err != nil {
 			return nil, err
 		}
 	}
-	return copy, nil
+	return cloned, nil
 }
 
 func mergeHeaderSources(sources ...Headers) (Headers, error) {
@@ -232,10 +229,10 @@ func mergeHeaderSources(sources ...Headers) (Headers, error) {
 		}
 		var err error
 		if src, ok := h.(*stdHeaders); ok {
-			var copy Headers
-			copy, err = result.Clone()
+			var cloned Headers
+			cloned, err = result.Clone()
 			if err == nil {
-				if dst, ok := copy.(*stdHeaders); ok {
+				if dst, ok := cloned.(*stdHeaders); ok {
 					src.mergeIntoNoLock(dst)
 					result = dst
 					continue
