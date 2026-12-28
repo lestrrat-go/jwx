@@ -1,6 +1,7 @@
 package jwe
 
 import (
+	"bytes"
 	"fmt"
 
 	"github.com/lestrrat-go/jwx/v4/internal/base64"
@@ -142,4 +143,96 @@ func (h *stdHeaders) Decode(buf []byte) error {
 	}
 
 	return nil
+}
+
+func headerWireNames(raw []byte) (map[string]struct{}, error) {
+	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return nil, nil
+	}
+	p, err := json.ParseFieldProbe(raw)
+	if err != nil {
+		return nil, err
+	}
+	names := make(map[string]struct{})
+	if err := p.ForEachKey(func(name []byte) { names[string(name)] = struct{}{} }); err != nil {
+		return nil, err
+	}
+	return names, nil
+}
+
+func headerNames(h Headers, wire map[string]struct{}) map[string]struct{} {
+	if wire != nil {
+		return wire
+	}
+	if h == nil {
+		return nil
+	}
+	if zero, ok := h.(isZeroer); ok && zero.isZero() {
+		return nil
+	}
+	names := make(map[string]struct{})
+	if std, ok := h.(*stdHeaders); ok {
+		for _, name := range stdHeaderNames {
+			if std.Has(name) {
+				names[name] = struct{}{}
+			}
+		}
+		std.mu.RLock()
+		for name := range std.privateParams {
+			names[name] = struct{}{}
+		}
+		std.mu.RUnlock()
+	} else if h != nil {
+		for _, name := range h.Keys() {
+			names[name] = struct{}{}
+		}
+	}
+	return names
+}
+
+func checkHeaderOverlap(a, b map[string]struct{}) error {
+	for name := range a {
+		if _, ok := b[name]; ok {
+			return fmt.Errorf(`header parameter %q appears in multiple locations`, name)
+		}
+	}
+	return nil
+}
+
+func mergeHeaderSources(sources ...Headers) (Headers, error) {
+	var result Headers
+	for _, h := range sources {
+		if h == nil {
+			continue
+		}
+		if z, ok := h.(isZeroer); ok && z.isZero() {
+			continue
+		}
+		if result == nil {
+			result = h
+			continue
+		}
+		var err error
+		if src, ok := h.(*stdHeaders); ok {
+			var copy Headers
+			copy, err = result.Clone()
+			if err == nil {
+				if dst, ok := copy.(*stdHeaders); ok {
+					src.mergeIntoNoLock(dst)
+					result = dst
+					continue
+				}
+			}
+		}
+		if err == nil {
+			result, err = result.Merge(h)
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	if result == nil {
+		result = NewHeaders()
+	}
+	return result, nil
 }
