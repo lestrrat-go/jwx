@@ -60,6 +60,33 @@ func TestHeaderUnionProducerConsumer(t *testing.T) {
 	_, ok = recipient.Headers().Algorithm()
 	require.False(t, ok)
 
+	t.Run("custom callbacks see original locations", func(t *testing.T) {
+		var providerCalled, decrypterCalled bool
+		decrypter := jwe.KeyDecryptFunc(func(alg jwa.KeyEncryptionAlgorithm, encryptedKey []byte, recipient jwe.Recipient, message *jwe.Message) ([]byte, error) {
+			decrypterCalled = true
+			_, present := recipient.Headers().Algorithm()
+			require.False(t, present)
+			sharedAlg, present := message.UnprotectedHeaders().Algorithm()
+			require.True(t, present)
+			require.Equal(t, jwa.A128KW(), sharedAlg)
+			return jwebb.KeyDecryptAESKW(nil, encryptedKey, alg.String(), key)
+		})
+		provider := jwe.KeyProviderFunc(func(_ context.Context, sink jwe.KeySink, recipient jwe.Recipient, message *jwe.Message) error {
+			providerCalled = true
+			_, present := recipient.Headers().Algorithm()
+			require.False(t, present)
+			_, present = message.ProtectedHeaders().ContentEncryption()
+			require.True(t, present)
+			sink.Key(jwa.A128KW(), decrypter)
+			return nil
+		})
+		plain, err := jwe.Decrypt(wire, jwe.WithKeyProvider(provider))
+		require.NoError(t, err)
+		require.Equal(t, "payload", string(plain))
+		require.True(t, providerCalled)
+		require.True(t, decrypterCalled)
+	})
+
 	t.Run("duplicate names fail before providers", func(t *testing.T) {
 		var obj map[string]json.RawMessage
 		require.NoError(t, json.Unmarshal(wire, &obj))
