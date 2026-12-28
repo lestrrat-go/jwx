@@ -246,7 +246,7 @@ func parseBytes(data []byte, options ...ParseOption) (Token, error) {
 				}
 			}
 			verifyOpts = append(verifyOpts, o)
-		case identKeySet{}, identVerifyAuto{}, identKeyProvider{}, identBase64Encoder{}, identContext{}:
+		case identKeySet{}, identVerifyAuto{}, identKeyProvider{}, identBase64Encoder{}, identContext{}, identVerifyOption{}:
 			verifyOpts = append(verifyOpts, o)
 		case identToken{}:
 			var token Token
@@ -328,30 +328,26 @@ func verifyJWS(ctx *parseCtx, payload []byte) ([]byte, int, error) {
 			if err == nil {
 				return verified, peekJWSNestedState(ctx, payload), nil
 			}
-			// VerifyCompactFast refuses crit-bearing messages. In v3
-			// jws.Verify defaults critValidation=false, so the generic
-			// fall-through path would still silently accept "crit".
-			// Force the strict path here: jwt.Parse must not be laxer
-			// than jws.Verify + WithCritValidation.
-			if errors.Is(err, jws.ErrCritPresent()) {
-				verifyOpts := append(ctx.verifyOpts, jws.WithCompact(), jws.WithCritValidation(true))
-				verified, err := jws.Verify(payload, verifyOpts...)
-				if err != nil {
-					return nil, _JwsVerifyDone, err
-				}
-				return verified, peekJWSNestedState(ctx, payload), nil
-			}
+			// VerifyCompactFast refuses crit-bearing messages, so let
+			// jws.Verify below apply the full "crit" rules to them.
+			//
 			// VerifyCompactFast also rejects a protected header with no
 			// "alg", while jws.Verify verifies it under the WithKey
 			// algorithm. Fall through to jws.Verify so jwt.Parse gives the
 			// same answer as it does with any other option set.
-			if !protectedHeaderLacksAlg(payload) {
+			if !errors.Is(err, jws.ErrCritPresent()) && !protectedHeaderLacksAlg(payload) {
 				return nil, _JwsVerifyDone, err
 			}
 		}
 	}
 
-	verifyOpts := append(ctx.verifyOpts, jws.WithCompact())
+	// jws.Verify in v3 ignores "crit" unless asked, but jwt.Parse enforces it
+	// for every key source. This option goes first so that the caller's
+	// jwt.WithVerifyOption can still override it.
+	verifyOpts := make([]jws.VerifyOption, 0, len(ctx.verifyOpts)+2)
+	verifyOpts = append(verifyOpts, jws.WithCritValidation(true))
+	verifyOpts = append(verifyOpts, ctx.verifyOpts...)
+	verifyOpts = append(verifyOpts, jws.WithCompact())
 	verified, err := jws.Verify(payload, verifyOpts...)
 	if err != nil {
 		return nil, _JwsVerifyDone, err

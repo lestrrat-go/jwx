@@ -127,6 +127,13 @@ func toVerifyOptions(options ...Option) ([]jws.VerifyOption, error) {
 				return nil, fmt.Errorf(`failed to decode VerifyOption: %w`, err)
 			}
 			voptions = append(voptions, vo)
+		case identVerifyOption{}:
+			var vo jws.VerifyOption
+			// A nil value cannot be decoded, so both cases mean the same.
+			if err := option.Value(&vo); err != nil || vo == nil {
+				return nil, fmt.Errorf(`jwt.WithVerifyOption requires a non-nil jws.VerifyOption`)
+			}
+			voptions = append(voptions, vo)
 		case identKeyProvider{}:
 			var kp jws.KeyProvider
 			if err := option.Value(&kp); err != nil {

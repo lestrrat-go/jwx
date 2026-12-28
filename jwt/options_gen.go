@@ -206,6 +206,7 @@ type identTruncation struct{}
 type identValidate struct{}
 type identValidator struct{}
 type identVerify struct{}
+type identVerifyOption struct{}
 
 func (identAcceptableSkew) String() string {
 	return "WithAcceptableSkew"
@@ -301,6 +302,10 @@ func (identValidator) String() string {
 
 func (identVerify) String() string {
 	return "WithVerify"
+}
+
+func (identVerifyOption) String() string {
+	return "WithVerifyOption"
 }
 
 // WithAcceptableSkew specifies the duration in which exp, iat and nbf
@@ -544,4 +549,18 @@ func WithValidator(v Validator) ValidateOption {
 // you must use `jwt.WithVerify(false)` or use `jwt.ParseInsecure()`
 func WithVerify(v bool) ParseOption {
 	return &parseOption{option.New(identVerify{}, v)}
+}
+
+// WithVerifyOption provides an escape hatch for passing extra options to
+// `jws.Verify()` when using `jwt.Parse()` and its siblings. These options
+// only take effect together with a verification key source such as
+// `jwt.WithKey()` or `jwt.WithKeySet()`.
+//
+// The main use is the "crit" header (RFC 7515 Section 4.1.11). `jwt.Parse()`
+// rejects a token whose "crit" list names an extension that you have not
+// declared, so declare the extensions that your code processes with
+// `jwt.WithVerifyOption(jws.WithCritExtension("x-my-extension"))`.
+// `jwt.WithVerifyOption(jws.WithCritValidation(false))` turns the check off.
+func WithVerifyOption(v jws.VerifyOption) ParseOption {
+	return &parseOption{option.New(identVerifyOption{}, v)}
 }

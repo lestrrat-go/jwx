@@ -13,6 +13,17 @@ v3.5.3 UNRELEASED
     message, as the input is read as a JWS and only compact serialization is
     accepted there.
 
+  * [jwt] `jwt.Parse` and its siblings now apply the "crit" header rules of
+    RFC 7515 however the verification key is supplied, including
+    `jwt.WithKeySet`, `jwt.WithKeyProvider`, `jwt.WithVerifyAuto`, and
+    `jwt.WithKey` combined with other options. A token whose "crit" list names
+    an undeclared extension, or is malformed, is now rejected, as is a token
+    with `"b64": false` but no "b64" in "crit". `jws.Verify` is unchanged.
+
+  * [jwt] Add `jwt.WithVerifyOption` to pass options to `jws.Verify`. Use it
+    with `jws.WithCritExtension` to declare the extensions your code processes,
+    or with `jws.WithCritValidation(false)` to turn the check off.
+
 v3.5.2 23 Dec 2026
   * [jwk] `Thumbprint` on an EC, OKP, or symmetric key now returns an error when
     the "x", "y", or "k" value is empty, such as after `Set` with an empty byte

@@ -1,11 +1,14 @@
 package jwt_test
 
 import (
+	"context"
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"github.com/lestrrat-go/jwx/v3/internal/jwxtest"
 	"github.com/lestrrat-go/jwx/v3/jwa"
+	"github.com/lestrrat-go/jwx/v3/jwk"
 	"github.com/lestrrat-go/jwx/v3/jws"
 	"github.com/lestrrat-go/jwx/v3/jwt"
 	"github.com/stretchr/testify/require"
@@ -102,4 +105,56 @@ func TestParse_CritWithStandardName(t *testing.T) {
 	_, err = jwt.Parse(signed, jwt.WithKey(jwa.HS256(), key))
 	require.Error(t, err, `jwt.Parse must reject standard header name in crit`)
 	require.ErrorContains(t, err, `standard header parameter`)
+}
+
+// TestParse_CritAllKeySources verifies that the "crit" rules do not depend on
+// how the verification key is supplied.
+func TestParse_CritAllKeySources(t *testing.T) {
+	key, err := jwxtest.GenerateSymmetricJwk()
+	require.NoError(t, err, `jwxtest.GenerateSymmetricJwk should succeed`)
+	require.NoError(t, key.Set(jwk.KeyIDKey, "k1"))
+	require.NoError(t, key.Set(jwk.AlgorithmKey, jwa.HS256()))
+
+	set := jwk.NewSet()
+	require.NoError(t, set.AddKey(key))
+
+	provider := jws.KeyProviderFunc(func(_ context.Context, sink jws.KeySink, _ *jws.Signature, _ *jws.Message) error {
+		sink.Key(jwa.HS256(), key)
+		return nil
+	})
+
+	sources := []struct {
+		name    string
+		options []jwt.ParseOption
+	}{
+		{name: "single key", options: []jwt.ParseOption{jwt.WithKey(jwa.HS256(), key)}},
+		{name: "single key with context", options: []jwt.ParseOption{jwt.WithKey(jwa.HS256(), key), jwt.WithContext(t.Context())}},
+		{name: "key set", options: []jwt.ParseOption{jwt.WithKeySet(set)}},
+		{name: "key provider", options: []jwt.ParseOption{jwt.WithKeyProvider(provider)}},
+	}
+
+	unknown := signJWTWithCrit(t, key, map[string]any{
+		"x-ext":         "value",
+		jws.CriticalKey: []string{"x-ext"},
+	})
+
+	for _, source := range sources {
+		t.Run(source.name, func(t *testing.T) {
+			_, err := jwt.Parse(unknown, source.options...)
+			require.ErrorContains(t, err, `x-ext`, `undeclared extension must be rejected`)
+
+			declared := append(slices.Clone(source.options), jwt.WithVerifyOption(jws.WithCritExtension("x-ext")))
+			_, err = jwt.Parse(unknown, declared...)
+			require.NoError(t, err, `declared extension must be accepted`)
+
+			disabled := append(slices.Clone(source.options), jwt.WithVerifyOption(jws.WithCritValidation(false)))
+			_, err = jwt.Parse(unknown, disabled...)
+			require.NoError(t, err, `disabling validation must restore the previous behavior`)
+		})
+	}
+
+	t.Run("nil verify option", func(t *testing.T) {
+		_, err := jwt.Parse(unknown, jwt.WithKeySet(set), jwt.WithVerifyOption(nil))
+		require.ErrorContains(t, err, `non-nil`)
+	})
 }
