@@ -2269,3 +2269,64 @@ func TestSerializerDoesNotModifySignOptions(t *testing.T) {
 		})
 	}
 }
+
+// A claims set may use the names of JWS JSON members for ordinary claims. Such
+// a token must parse as a JWT, not as a flattened JWS.
+func TestParseClaimsNamedLikeJWSMembers(t *testing.T) {
+	const signatureClaim = `signature`
+
+	key, err := jwxtest.GenerateRsaJwk()
+	require.NoError(t, err)
+	require.NoError(t, key.Set(jwk.KeyIDKey, `k1`))
+	require.NoError(t, key.Set(jwk.AlgorithmKey, jwa.RS256()))
+	pubKey, err := jwk.PublicKeyOf(key)
+	require.NoError(t, err)
+	set := jwk.NewSet()
+	require.NoError(t, set.AddKey(pubKey))
+
+	for _, tc := range []struct {
+		name   string
+		claims map[string]any
+	}{
+		{name: `signature and header`, claims: map[string]any{signatureClaim: `John Doe`, `header`: `Quarterly report`}},
+		{name: `signature and payload`, claims: map[string]any{signatureClaim: `Jane Roe`, `payload`: `order #42`}},
+		{name: `signature and protected`, claims: map[string]any{signatureClaim: `John Doe`, `protected`: `yes`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			builder := jwt.NewBuilder().Subject(`me`)
+			for name, value := range tc.claims {
+				builder = builder.Claim(name, value)
+			}
+			tok, err := builder.Build()
+			require.NoError(t, err)
+
+			signed, err := jwt.Sign(tok, jwt.WithKey(jwa.RS256(), key))
+			require.NoError(t, err)
+			raw, err := json.Marshal(tok)
+			require.NoError(t, err)
+
+			requireClaims := func(t *testing.T, parsed jwt.Token, err error) {
+				t.Helper()
+				require.NoError(t, err)
+				for name, value := range tc.claims {
+					var got string
+					require.NoError(t, parsed.Get(name, &got))
+					require.Equal(t, value, got)
+				}
+			}
+
+			t.Run(`Parse with key set`, func(t *testing.T) {
+				parsed, err := jwt.Parse(signed, jwt.WithKeySet(set))
+				requireClaims(t, parsed, err)
+			})
+			t.Run(`ParseInsecure on compact token`, func(t *testing.T) {
+				parsed, err := jwt.ParseInsecure(signed)
+				requireClaims(t, parsed, err)
+			})
+			t.Run(`ParseInsecure on raw claims`, func(t *testing.T) {
+				parsed, err := jwt.ParseInsecure(raw)
+				requireClaims(t, parsed, err)
+			})
+		})
+	}
+}
