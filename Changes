@@ -5,7 +5,8 @@ v3 has many incompatibilities with v2. To see the full list of differences betwe
 v2 and v3, please read the Changes-v3.md file (https://github.com/lestrrat-go/jwx/blob/develop/v3/Changes-v3.md)
 
 v3.6.1 UNRELEASED
-  * Bump `github.com/lestrrat-go/httpcc` to v1.0.2, which fixes a panic when a
+  * Bump `github.com/lestrrat-go/httprc/v3` to v3.0.7 and
+    `github.com/lestrrat-go/httpcc` to v1.0.2, which fix a panic when a
     `Cache-Control` directive has an empty value, such as `max-age=`.
 
 v3.6.0 29 Dec 2026
