@@ -1083,6 +1083,45 @@ func TestRFC7797(t *testing.T) {
 		})
 	})
 
+	t.Run("JSON serialization rejects invalid UTF-8 when b64 = false", func(t *testing.T) {
+		payload := []byte("$.\xff")
+		hdrs := jws.NewHeaders()
+		require.NoError(t, hdrs.Set("b64", false))
+		withKey := jws.WithKey(jwa.HS256(), key, jws.WithProtectedHeaders(hdrs))
+
+		testcases := []struct {
+			name    string
+			options []jws.SignOption
+		}{
+			{name: "Flattened", options: []jws.SignOption{jws.WithJSON(), withKey}},
+			{name: "Pretty", options: []jws.SignOption{jws.WithJSON(jws.WithPretty(true)), withKey}},
+			{name: "General", options: []jws.SignOption{jws.WithJSON(), withKey, withKey}},
+		}
+		for _, tc := range testcases {
+			t.Run(tc.name, func(t *testing.T) {
+				_, err := jws.Sign(payload, tc.options...)
+				require.ErrorIs(t, err, jws.SignError())
+				require.ErrorContains(t, err, `valid UTF-8`)
+			})
+		}
+
+		t.Run("Detached payload is not written and still signs", func(t *testing.T) {
+			signed, err := jws.Sign(nil, jws.WithJSON(), withKey, jws.WithDetachedPayload(payload))
+			require.NoError(t, err, `jws.Sign should succeed`)
+			_, err = jws.Verify(signed, jws.WithKey(jwa.HS256(), key), jws.WithDetachedPayload(payload), jws.WithCritExtension("b64"))
+			require.NoError(t, err, `jws.Verify should succeed`)
+		})
+		t.Run("Marshaling a parsed compact message fails", func(t *testing.T) {
+			// no "." here, as compact serialization does not allow it
+			signed, err := jws.Sign([]byte("a\xffb"), withKey)
+			require.NoError(t, err, `jws.Sign should succeed`)
+			msg, err := jws.Parse(signed)
+			require.NoError(t, err, `jws.Parse should succeed`)
+			_, err = json.Marshal(msg)
+			require.ErrorContains(t, err, `valid UTF-8`)
+		})
+	})
+
 	t.Run("Verify", func(t *testing.T) {
 		detached := []byte(`$.02`)
 		testcases := []struct {

@@ -201,14 +201,20 @@ func Sign(payload []byte, options ...SignOption) ([]byte, error) {
 	if err := sc.PopulateMessage(&result); err != nil {
 		return nil, makeSignError(prefixJwsSign, `failed to populate message: %w`, err)
 	}
+	var buf []byte
+	var err error
 	switch sc.format {
 	case fmtJSON:
-		return json.Marshal(result)
+		buf, err = json.Marshal(result)
 	case fmtJSONPretty:
-		return json.MarshalIndent(result, "", "  ")
+		buf, err = json.MarshalIndent(result, "", "  ")
 	default:
 		return nil, makeSignError(prefixJwsSign, `invalid serialization format`)
 	}
+	if err != nil {
+		return nil, makeSignError(prefixJwsSign, `failed to marshal message: %w`, err)
+	}
+	return buf, nil
 }
 
 var allowNoneWhitelist = jwk.WhitelistFunc(func(string) bool {
