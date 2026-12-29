@@ -188,10 +188,41 @@ func (defaultDecoder) Decode(src []byte) ([]byte, error) {
 	return dst[:n], nil
 }
 
-func Decode(src []byte) ([]byte, error) {
-	return getDecoder().Decode(src)
+// Decode uses the configured decoder unless canonical decoding is enabled.
+func Decode(src []byte, canonical bool) ([]byte, error) {
+	if !canonical {
+		return getDecoder().Decode(src)
+	}
+	dst := make([]byte, DecodedStrictLen(len(src)))
+	n, err := DecodeStrict(dst, src, canonical)
+	if err != nil {
+		return nil, err
+	}
+	return dst[:n], nil
 }
 
 func DecodeString(src string) ([]byte, error) {
 	return getDecoder().Decode([]byte(src))
+}
+
+var canonicalEncoding = base64.RawURLEncoding.Strict()
+
+// DecodeStrict decodes unpadded base64url (RFC 7515 / RFC 4648 §5) into dst
+// and returns the number of bytes written. dst must be large enough (use
+// DecodedStrictLen). Canonical mode also rejects nonzero trailing bits, CR,
+// and LF.
+func DecodeStrict(dst, src []byte, canonical bool) (int, error) {
+	if canonical {
+		if bytes.ContainsAny(src, "\r\n") {
+			return 0, fmt.Errorf("base64url contains a line break")
+		}
+		return canonicalEncoding.Decode(dst, src)
+	}
+	return base64.RawURLEncoding.Decode(dst, src)
+}
+
+// DecodedStrictLen returns the maximum decoded length for a base64url-encoded
+// input of length n (no padding).
+func DecodedStrictLen(n int) int {
+	return base64.RawURLEncoding.DecodedLen(n)
 }

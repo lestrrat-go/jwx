@@ -561,6 +561,12 @@ func WithVerify(v bool) ParseOption {
 // declared, so declare the extensions that your code processes with
 // `jwt.WithVerifyOption(jws.WithCritExtension("x-my-extension"))`.
 // `jwt.WithVerifyOption(jws.WithCritValidation(false))` turns the check off.
+//
+// Wrap jws.WithStrictBase64(true) to require canonical unpadded Base64url
+// for JWS envelopes. This also applies to ParseInsecure and Parse with
+// WithVerify(false). Either value routes verification through the full JWS
+// parser; omit the option to retain fast-path eligibility. It does not
+// affect Base64 in claims, JWKs, JWE, or certificate chains.
 func WithVerifyOption(v jws.VerifyOption) ParseOption {
 	return &parseOption{option.New(identVerifyOption{}, v)}
 }

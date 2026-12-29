@@ -160,6 +160,9 @@ func Parse(s []byte, options ...ParseOption) (Token, error) {
 // `jwt.WithKeyProvider()`, and `jwt.WithVerifyAuto()` are rejected so
 // that typos like `jwt.ParseInsecure(data, jwt.WithKey(...))` cannot
 // silently skip verification. Use `jwt.Parse` when a key is available.
+//
+// `jwt.WithVerifyOption(jws.WithStrictBase64(...))` controls JWS parsing.
+// Other wrapped verification options are rejected.
 func ParseInsecure(s []byte, options ...ParseOption) (Token, error) {
 	for _, option := range options {
 		switch option.Ident() {
@@ -167,6 +170,12 @@ func ParseInsecure(s []byte, options ...ParseOption) (Token, error) {
 			return nil, jwterrs.ParseErrorf(`jwt.ParseInsecure`, `jwt.WithVerify() and jwt.WithValidate() may not be specified`)
 		case identKey{}, identKeySet{}, identKeyProvider{}, identVerifyAuto{}:
 			return nil, jwterrs.ParseErrorf(`jwt.ParseInsecure`, `key-bearing options (jwt.WithKey, jwt.WithKeySet, jwt.WithKeyProvider, jwt.WithVerifyAuto) may not be specified; use jwt.Parse to verify with a key`)
+		case identVerifyOption{}:
+			var wrapped jws.VerifyOption
+			if err := option.Value(&wrapped); err == nil && isStrictBase64Option(wrapped) {
+				continue
+			}
+			return nil, jwterrs.ParseErrorf(`jwt.ParseInsecure`, `jwt.WithVerifyOption() may not be specified; signatures are not verified, so it would have no effect`)
 		}
 	}
 
@@ -199,6 +208,7 @@ type parseCtx struct {
 	token              Token
 	validateOpts       []ValidateOption
 	verifyOpts         []jws.VerifyOption
+	strictBase64       jws.ParseOption
 	localReg           *json.Registry
 	strictStringClaims *bool // per-call override; nil = use global
 	pedantic           bool
@@ -206,6 +216,18 @@ type parseCtx struct {
 	validate           bool
 	withKeyCount       int
 	withKey            *withKey // this is used to detect if we have a WithKey option
+}
+
+func (ctx *parseCtx) jwsParseOptions() []jws.ParseOption {
+	opts := []jws.ParseOption{jws.WithCompact()}
+	if ctx.strictBase64 != nil {
+		opts = append(opts, ctx.strictBase64)
+	}
+	return opts
+}
+
+func isStrictBase64Option(o jws.VerifyOption) bool {
+	return o != nil && o.Ident() == jws.WithStrictBase64(false).Ident()
 }
 
 func parseBytes(data []byte, options ...ParseOption) (Token, error) {
@@ -246,7 +268,14 @@ func parseBytes(data []byte, options ...ParseOption) (Token, error) {
 				}
 			}
 			verifyOpts = append(verifyOpts, o)
-		case identKeySet{}, identVerifyAuto{}, identKeyProvider{}, identBase64Encoder{}, identContext{}, identVerifyOption{}:
+		case identVerifyOption{}:
+			var wrapped jws.VerifyOption
+			if err := o.Value(&wrapped); err == nil && isStrictBase64Option(wrapped) {
+				//nolint:forcetypeassert // only jws.WithStrictBase64 gets here
+				ctx.strictBase64 = wrapped.(jws.ParseOption)
+			}
+			verifyOpts = append(verifyOpts, o)
+		case identKeySet{}, identVerifyAuto{}, identKeyProvider{}, identBase64Encoder{}, identContext{}:
 			verifyOpts = append(verifyOpts, o)
 		case identToken{}:
 			var token Token
@@ -348,6 +377,12 @@ func verifyJWS(ctx *parseCtx, payload []byte) ([]byte, int, error) {
 	verifyOpts = append(verifyOpts, jws.WithCritValidation(true))
 	verifyOpts = append(verifyOpts, ctx.verifyOpts...)
 	verifyOpts = append(verifyOpts, jws.WithCompact())
+	// jws.WithStrictBase64 next to a lone jwt.WithKey skips the fast path
+	// above. Keep that path's "alg" check too, so that asking for strict
+	// base64 does not accept a token the default rejects.
+	if lvo == 2 && ctx.withKeyCount == 1 && ctx.strictBase64 != nil && len(ctx.withKey.options) == 0 {
+		verifyOpts = append(verifyOpts, jws.WithAlgorithmMatch(true))
+	}
 	verified, err := jws.Verify(payload, verifyOpts...)
 	if err != nil {
 		return nil, _JwsVerifyDone, err
@@ -379,7 +414,7 @@ func peekJWSNestedState(ctx *parseCtx, payload []byte) int {
 	if !ctx.pedantic {
 		return _JwsVerifyDone
 	}
-	msg, err := jws.Parse(payload, jws.WithCompact())
+	msg, err := jws.Parse(payload, ctx.jwsParseOptions()...)
 	if err != nil || len(msg.Signatures()) == 0 {
 		return _JwsVerifyDone
 	}
@@ -482,7 +517,7 @@ OUTER:
 			// original `data`); for a 2-layer nested JWS, iter 2 must
 			// see the inner JWS bytes that iter 1 produced, not re-
 			// parse the outer envelope.
-			m, err := jws.Parse(payload, jws.WithCompact())
+			m, err := jws.Parse(payload, ctx.jwsParseOptions()...)
 			if err != nil {
 				return nil, fmt.Errorf(`invalid jws message: %w`, err)
 			}

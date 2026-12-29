@@ -166,6 +166,25 @@ func (*verifyOption) verifyOption() {}
 
 func (*verifyOption) parseOption() {}
 
+// VerifyParseOption describes options that can be passed to `jws.Verify`,
+// `jws.Parse`, and `jws.ReadFile`
+type VerifyParseOption interface {
+	Option
+	verifyOption()
+	parseOption()
+	readFileOption()
+}
+
+type verifyParseOption struct {
+	Option
+}
+
+func (*verifyParseOption) verifyOption() {}
+
+func (*verifyParseOption) parseOption() {}
+
+func (*verifyParseOption) readFileOption() {}
+
 // JSONSuboption describes suboptions that can be passed to the `jws.WithJSON()` option.
 type WithJSONSuboption interface {
 	Option
@@ -224,6 +243,7 @@ type identProtectedHeaders struct{}
 type identPublicHeaders struct{}
 type identRequireKid struct{}
 type identSerialization struct{}
+type identStrictBase64 struct{}
 type identStrictECDSA struct{}
 type identUseDefault struct{}
 type identValidateKey struct{}
@@ -311,6 +331,10 @@ func (identRequireKid) String() string {
 
 func (identSerialization) String() string {
 	return "WithSerialization"
+}
+
+func (identStrictBase64) String() string {
+	return "WithStrictBase64"
 }
 
 func (identStrictECDSA) String() string {
@@ -650,6 +674,25 @@ func WithRequireKid(v bool) WithKeySetSuboption {
 // do not need to specify this option other than to be explicit about it
 func WithCompact() SignVerifyParseOption {
 	return &signVerifyParseOption{option.New(identSerialization{}, fmtCompact)}
+}
+
+// WithStrictBase64 selects canonical unpadded Base64url decoding for JWS
+// protected headers, signatures, and encoded payloads in Parse and Verify.
+// It rejects padding, line breaks, standard alphabet characters, and nonzero
+// trailing bits. The default and false accept padded, unpadded, standard,
+// and URL-safe Base64. Raw and detached payloads are unaffected. Direct JSON
+// unmarshaling, VerifyCompactFast, and jwsbb helpers do not accept this option.
+// For JWT parsing use jwt.WithVerifyOption(jws.WithStrictBase64(true));
+// the wrapper also applies to unverified parsing and disables fast verification.
+// VerifyCompactFast accepts noncanonical spellings. Use Parse or Verify
+// with this option when canonical input is required.
+//
+// The last repeated setting wins. This option does not change the encoder:
+// a custom encoder passed with jws.WithBase64Encoder may emit input that
+// strict decoding rejects, or produce a different signing input during
+// verification.
+func WithStrictBase64(v bool) VerifyParseOption {
+	return &verifyParseOption{option.New(identStrictBase64{}, v)}
 }
 
 // WithStrictECDSA makes `jws.Sign()` reject anything RFC 7518 forbids for

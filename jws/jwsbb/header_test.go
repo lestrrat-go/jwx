@@ -150,7 +150,7 @@ func TestHeader(t *testing.T) {
 			// to craft them by hand
 			signBuffer := append(append(headerB64, '.'), payloadB64...)
 
-			signature, err := base64.Decode(signatureB64)
+			signature, err := base64.Decode(signatureB64, false)
 			require.NoError(t, err, "Base64 decoding of signature should not error")
 
 			err = jwsbb.VerifyRSA(rsaPubKey, signBuffer, signature, crypto.SHA256, false)

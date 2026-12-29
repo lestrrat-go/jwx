@@ -156,7 +156,7 @@ func (vc *verifyContext) ProcessOptions(options []VerifyOption) error {
 				return makeVerifyError(`failed to retrieve crit-extension option value: %w`, err)
 			}
 			vc.criticalExtensions = append(vc.criticalExtensions, names...)
-		case identSerialization{}:
+		case identSerialization{}, identStrictBase64{}:
 			vc.parseOptions = append(vc.parseOptions, option.(ParseOption))
 		case identBase64Encoder{}:
 			if err := option.Value(&vc.encoder); err != nil {

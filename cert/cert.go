@@ -43,7 +43,7 @@ func Parse(src []byte) (*x509.Certificate, error) {
 		return nil, err
 	}
 
-	dst, err := base64.Decode(src)
+	dst, err := base64.Decode(src, false)
 	if err != nil {
 		return nil, fmt.Errorf(`failed to base64 decode the certificate: %w`, err)
 	}
