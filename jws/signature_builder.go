@@ -175,7 +175,7 @@ func (sb *signatureBuilder) Build(sc *signContext, payload []byte) (*Signature, 
 
 	// check if we need to base64 encode the payload
 	b64 := getB64Value(hdrs)
-	if !b64 && !sc.detached {
+	if !b64 && !sc.detached && sc.format == fmtCompact {
 		if bytes.IndexByte(payload, tokens.Period) != -1 {
 			return nil, nil, fmt.Errorf(`compact serialization with b64=false requires payload to contain no "." characters per RFC 7797 §5.2; use jws.WithDetachedPayload to keep the payload out of the wire format`)
 		}
