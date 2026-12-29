@@ -1097,6 +1097,40 @@ func TestRFC7797(t *testing.T) {
 		}
 	})
 
+	t.Run("JSON serialization allows a period when b64 = false and NOT detached", func(t *testing.T) {
+		const payload = `$.02`
+		newKeyOption := func(t *testing.T) jws.SignOption {
+			t.Helper()
+			hdrs := jws.NewHeaders()
+			require.NoError(t, hdrs.Set("b64", false))
+			require.NoError(t, hdrs.Set("crit", []string{"b64"}))
+			return jws.WithKey(jwa.HS256(), key, jws.WithProtectedHeaders(hdrs))
+		}
+		verify := func(t *testing.T, signed []byte) {
+			t.Helper()
+			verified, err := jws.Verify(signed, jws.WithKey(jwa.HS256(), key), jws.WithCritExtension("b64"))
+			require.NoError(t, err, `jws.Verify should succeed`)
+			require.Equal(t, []byte(payload), verified, `payload should match`)
+		}
+
+		t.Run("Flattened", func(t *testing.T) {
+			signed, err := jws.Sign([]byte(payload), jws.WithJSON(), newKeyOption(t))
+			require.NoError(t, err, `jws.Sign should succeed`)
+			// Example from RFC 7797 section 4.2
+			require.JSONEq(t, `{
+      "protected": "eyJhbGciOiJIUzI1NiIsImI2NCI6ZmFsc2UsImNyaXQiOlsiYjY0Il19",
+      "payload": "$.02",
+      "signature": "A5dxf2s96_n5FLueVuW1Z_vh161FwXZC4YLPff6dmDY"
+     }`, string(signed))
+			verify(t, signed)
+		})
+		t.Run("General", func(t *testing.T) {
+			signed, err := jws.Sign([]byte(payload), jws.WithJSON(), newKeyOption(t), newKeyOption(t))
+			require.NoError(t, err, `jws.Sign should succeed`)
+			verify(t, signed)
+		})
+	})
+
 	t.Run("Verify", func(t *testing.T) {
 		detached := []byte(`$.02`)
 		testcases := []struct {
