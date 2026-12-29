@@ -8,6 +8,10 @@ v3.6.2 UNRELEASED
   * [jws] `jws.Sign` with `jws.WithJSON()` and `b64=false` now accepts a
     non-detached payload that contains ".", such as the `$.02` example in
     RFC 7797 section 4.2. Compact serialization still rejects it.
+  * [jws] `jws.Sign` with `jws.WithJSON()` and `b64=false`, and
+    `json.Marshal` of a `b64=false` `jws.Message`, now return an error when a
+    non-detached payload is not valid UTF-8. A JSON string cannot hold such
+    a payload, and the message written before failed `jws.Verify`.
 
 v3.6.1 29 Dec 2026
   * Bump `github.com/lestrrat-go/httprc/v3` to v3.0.7 and

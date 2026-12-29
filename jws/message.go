@@ -3,6 +3,7 @@ package jws
 import (
 	"bytes"
 	"fmt"
+	"unicode/utf8"
 
 	"github.com/lestrrat-go/jwx/v3/internal/base64"
 	"github.com/lestrrat-go/jwx/v3/internal/json"
@@ -468,7 +469,7 @@ func (m Message) marshalFlattened() ([]byte, error) {
 			// rather than re-base64-encoding it. json.Marshal handles
 			// any necessary escaping for byte sequences that aren't
 			// JSON-safe as-is.
-			payloadbuf, err := json.Marshal(string(m.payload))
+			payloadbuf, err := marshalUnencodedPayload(m.payload)
 			if err != nil {
 				return nil, fmt.Errorf(`failed to marshal "payload" (flattened, b64=false): %w`, err)
 			}
@@ -508,6 +509,16 @@ func (m Message) marshalFlattened() ([]byte, error) {
 	return ret, nil
 }
 
+// marshalUnencodedPayload encodes a b64=false payload as a JSON string.
+// A JSON string can only hold UTF-8, and json.Marshal replaces each invalid
+// byte with U+FFFD, which changes the signed payload.
+func marshalUnencodedPayload(payload []byte) ([]byte, error) {
+	if !utf8.Valid(payload) {
+		return nil, fmt.Errorf(`payload with b64=false must be valid UTF-8 in JSON serialization; use jws.WithDetachedPayload to keep the payload out of the wire format`)
+	}
+	return json.Marshal(string(payload))
+}
+
 func (m Message) marshalFull() ([]byte, error) {
 	buf := pool.BytesBuffer().Get()
 	defer pool.BytesBuffer().Put(buf)
@@ -527,7 +538,7 @@ func (m Message) marshalFull() ([]byte, error) {
 			b64 = getB64Value(m.signatures[0].protected)
 		}
 		if !b64 {
-			payloadbuf, err := json.Marshal(string(m.payload))
+			payloadbuf, err := marshalUnencodedPayload(m.payload)
 			if err != nil {
 				return nil, fmt.Errorf(`failed to marshal "payload" (full, b64=false): %w`, err)
 			}
