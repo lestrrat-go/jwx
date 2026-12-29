@@ -554,6 +554,61 @@ func TestGuessFormat(t *testing.T) {
 			Source:   []byte(`{"signatures": [], "payload": ""}`),
 		},
 		{
+			Name:     "JWS (flattened JSON)",
+			Expected: jwx.JWS,
+			Source:   []byte(`{"payload":"aGVsbG8","protected":"eyJhbGciOiJIUzI1NiJ9","signature":"abc"}`),
+		},
+		{
+			Name:     "JWS (flattened JSON, detached payload)",
+			Expected: jwx.JWS,
+			Source:   []byte(`{"protected":"eyJhbGciOiJIUzI1NiJ9","signature":"abc"}`),
+		},
+		{
+			Name:     "claims with signature and header",
+			Expected: jwx.UnknownFormat,
+			Source:   []byte(`{"signature":"John Doe","header":"Quarterly report"}`),
+		},
+		{
+			Name:     "claims with signature and payload",
+			Expected: jwx.UnknownFormat,
+			Source:   []byte(`{"signature":"John Doe","payload":"order #42"}`),
+		},
+		{
+			Name:     "claims with signature and protected string",
+			Expected: jwx.UnknownFormat,
+			Source:   []byte(`{"signature":"John Doe","protected":"yes"}`),
+		},
+		{
+			Name:     "claims with signature and protected boolean",
+			Expected: jwx.UnknownFormat,
+			Source:   []byte(`{"signature":"John Doe","protected":true}`),
+		},
+		{
+			Name:     "claims with mixed case member names",
+			Expected: jwx.UnknownFormat,
+			Source:   []byte(`{"Signature":"John Doe","Header":"Quarterly report"}`),
+		},
+		{
+			Name:     "protected that is not a base64url JSON object",
+			Expected: jwx.UnknownFormat,
+			Source:   []byte(`{"signature":"abc","protected":"aGVsbG8"}`),
+		},
+		{
+			Name:     "null signature",
+			Expected: jwx.UnknownFormat,
+			Source:   []byte(`{"signature":null,"header":null}`),
+		},
+		{
+			Name:     "signature that is not a string",
+			Expected: jwx.UnknownFormat,
+			Source:   []byte(`{"signature":{},"protected":"eyJhbGciOiJIUzI1NiJ9"}`),
+		},
+		{
+			Name:     "signature with unprotected header only",
+			Expected: jwx.UnknownFormat,
+			Source:   []byte(`{"signature":"abc","header":{"alg":"HS256"}}`),
+		},
+		{
 			Name:     "JWT",
 			Expected: jwx.JWT,
 			Source:   []byte(`{"aud":"github.com/lestrrat-go/jwx/v4"}`),

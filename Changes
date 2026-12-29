@@ -4,6 +4,16 @@ Changes
 v4 has many incompatibilities with v3. To see the full list of differences between
 v3 and v4, please read the [Changes-v4.md file](./Changes-v4.md). Coding Agents should read [MIGRATION-v4.md](./MIGRATION-v4.md)
 
+v4.8.1 UNRELEASED
+  * [jwx] `GuessFormat` now returns `JWS` for a flattened JWS JSON message,
+    with or without a "payload", when "signature" is a string and "protected"
+    is a base64url encoded JSON object. A message with only an unprotected
+    "header" is still `UnknownFormat`.
+  * [jwt] `jwt.ParseInsecure` now returns an error for such a flattened JWS
+    message, as the input is read as a JWS and only compact serialization is
+    accepted there. `jwt.Parse` with `jwt.WithPedantic(true)` and
+    `jws.WithJSON` now accepts it.
+
 v4.8.0 23 December 2026
   * [jws] Verification with a JWK Set or a `jku` URL now rejects a key whose
     "key_ops" is present and does not include "verify". A key without

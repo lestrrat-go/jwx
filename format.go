@@ -2,6 +2,7 @@ package jwx
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 
 	"github.com/lestrrat-go/jwx/v4/internal/tokens"
@@ -27,11 +28,35 @@ const (
 
 type formatHint struct {
 	Payload    json.RawMessage `json:"payload"`    // Only in JWS
-	Signatures json.RawMessage `json:"signatures"` // Only in JWS
+	Signatures json.RawMessage `json:"signatures"` // Only in JWS (general JSON)
+	Signature  json.RawMessage `json:"signature"`  // Only in JWS (flattened JSON)
+	Protected  json.RawMessage `json:"protected"`  // Only in JWS/JWE JSON
 	Ciphertext json.RawMessage `json:"ciphertext"` // Only in JWE
 	KeyType    json.RawMessage `json:"kty"`        // Only in JWK
 	Keys       json.RawMessage `json:"keys"`       // Only in JWKS
 	Audience   json.RawMessage `json:"aud"`        // Only in JWT
+}
+
+func isJSONString(v json.RawMessage) bool {
+	return len(v) > 0 && v[0] == '"'
+}
+
+// isEncodedProtectedHeader reports whether v is a JSON string holding a
+// base64url encoded JSON object, as the "protected" member of a JWS is.
+func isEncodedProtectedHeader(v json.RawMessage) bool {
+	if !isJSONString(v) {
+		return false
+	}
+	var encoded string
+	if err := json.Unmarshal(v, &encoded); err != nil {
+		return false
+	}
+	decoded, err := base64.RawURLEncoding.DecodeString(encoded)
+	if err != nil {
+		return false
+	}
+	var header map[string]json.RawMessage
+	return json.Unmarshal(decoded, &header) == nil && header != nil
 }
 
 // GuessFormat is used to guess the format the given payload is in
@@ -98,6 +123,14 @@ func GuessFormat(payload []byte) FormatKind {
 		return JWE
 	}
 	if h.Signatures != nil && h.Payload != nil {
+		return JWS
+	}
+	// Flattened JWS JSON (RFC 7515 section 7.2.2) has a single "signature"
+	// instead of "signatures", and no "payload" when the payload is
+	// detached. A JWT claims set may use the same member names, so the
+	// values are checked too. The form with only an unprotected "header"
+	// is not recognized.
+	if isJSONString(h.Signature) && isEncodedProtectedHeader(h.Protected) {
 		return JWS
 	}
 	return UnknownFormat
