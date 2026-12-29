@@ -239,6 +239,20 @@ options:
       WithSignOption provides an escape hatch for cases where extra options to
       `jws.Sign()` must be specified when using `jwt.Sign()`. Normally you do not
       need to use this.
+  - ident: VerifyOption
+    interface: ParseOption
+    argument_type: jws.VerifyOption
+    comment: |
+      WithVerifyOption provides an escape hatch for passing extra options to
+      `jws.Verify()` when using `jwt.Parse()` and its siblings. These options
+      only take effect together with a verification key source such as
+      `jwt.WithKey()` or `jwt.WithKeySet()`.
+
+      The main use is the "crit" header (RFC 7515 Section 4.1.11). `jwt.Parse()`
+      rejects a token whose "crit" list names an extension that you have not
+      declared, so declare the extensions that your code processes with
+      `jwt.WithVerifyOption(jws.WithCritExtension("x-my-extension"))`.
+      `jwt.WithVerifyOption(jws.WithCritValidation(false))` turns the check off.
   - ident: Validator
     interface: ValidateOption
     argument_type: Validator

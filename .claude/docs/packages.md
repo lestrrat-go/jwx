@@ -88,6 +88,7 @@ JSON Web Encryption per RFC 7516. Encrypt, decrypt, parse.
 JSON Web Tokens per RFC 7519. Parse, sign, validate.
 
 - **Parse(s []byte, ...ParseOption) (Token, error)** — parse and optionally verify JWT
+- `jwt.Parse` applies the `crit` header rules for every key source (`jws.Verify` does not by default); `WithVerifyOption(jws.VerifyOption)` declares extensions (`jws.WithCritExtension`) or turns the check off (`jws.WithCritValidation(false)`)
 - **ParseInsecure(s []byte, ...ParseOption) (Token, error)** — parse without verification/validation
 - **Sign(t Token, ...SignOption) ([]byte, error)** — sign token to compact serialization
 - **Validate(t Token, ...ValidateOption) error** — validate claims (exp, nbf, iat, iss, aud, etc.)
