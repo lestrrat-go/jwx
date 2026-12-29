@@ -4,7 +4,30 @@ Changes
 v4 has many incompatibilities with v3. To see the full list of differences between
 v3 and v4, please read the [Changes-v4.md file](./Changes-v4.md). Coding Agents should read [MIGRATION-v4.md](./MIGRATION-v4.md)
 
-v4.8.1 UNRELEASED
+v4.9.0 29 December 2026
+  * [jws] Added `jws.WithStrictBase64(true)`, which makes `jws.Parse` and
+    `jws.Verify` reject padding, line breaks, standard alphabet characters, and
+    nonzero trailing bits in the protected header, payload, and signature. The
+    default still accepts them.
+  * [jwt] `jwt.WithVerifyOption(jws.WithStrictBase64(true))` applies the same
+    rules in `jwt.Parse` and in `jwt.ParseInsecure`.
+
+  * [jwe] `jwe.Decrypt` now reads the protected, shared unprotected, and
+    per-recipient headers as one set of parameters, and rejects a message that
+    repeats a name across them, even with the same value. Values in the shared
+    unprotected header are now used, and they are not authenticated. Older jwx
+    versions could produce such duplicates in JSON messages. Re-encrypt those
+    messages before upgrading.
+  * [jwe] `jwe.Decrypt` now authenticates the encoded "protected" value exactly
+    as received. A message whose tag was computed over a re-encoded form of the
+    protected header no longer decrypts.
+  * [jwe] `jwe.Encrypt` with several recipients now returns an error when a name
+    appears in both the protected header and a per-recipient header.
+  * [jwe] The JSON form of a parsed compact message no longer repeats the
+    protected header parameters in a "header" member.
+  * [jwe] `jwe.Encrypt` and `jwe.Decrypt` now return an error when an HPKE
+    message has a "psk_id" header, as pre-shared key mode is not supported.
+
   * [jwx] `GuessFormat` now returns `JWS` for a flattened JWS JSON message,
     with or without a "payload", when "signature" is a string and "protected"
     is a base64url encoded JSON object. A message with only an unprotected
