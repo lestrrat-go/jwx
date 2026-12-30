@@ -208,6 +208,11 @@ func WithKey(alg jwa.KeyAlgorithm, key any, options ...WithKeySuboption) Encrypt
 // `kid` header selects a key from the set. The key's `alg` (or, when the
 // JWK lacks `alg`, the combined header's `alg`) drives decryption.
 //
+// PBES2 algorithms are never taken from the header. To decrypt a
+// `PBES2-*` message with a key set, the JWK must declare that algorithm
+// in `alg`. Otherwise the key is not used, and the error says so. You can
+// also pass the algorithm and the password to `jwe.WithKey`.
+//
 // By default WithKeySet requires the JWE to carry a `kid` header that
 // matches a key in the set. Pass `WithRequireKid(false)` to fall back
 // to trying every key in the set (slower, looser; intended for legacy
