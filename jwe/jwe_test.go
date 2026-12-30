@@ -2109,3 +2109,71 @@ func TestDisabledKeyAlgorithms(t *testing.T) {
 		require.Equal(t, plaintext, got, `Decrypt should return the original plaintext after re-enabling`)
 	})
 }
+
+// TestDecryptKeySetPBES2RequiresKeyAlgorithm pins that jwe.WithKeySet uses a
+// PBES2 algorithm only when the JWK declares it in "alg". The set holds the
+// correct password, so a successful decrypt would mean the algorithm was taken
+// from the message header.
+func TestDecryptKeySetPBES2RequiresKeyAlgorithm(t *testing.T) {
+	const payload = `lorem ipsum dolor sit amet`
+	const kid = `password`
+	password := []byte(`abracadabra`)
+
+	newKey := func(t *testing.T, alg ...jwa.KeyEncryptionAlgorithm) jwk.Key {
+		key, err := jwk.Import(password)
+		require.NoError(t, err)
+		require.NoError(t, key.Set(jwk.KeyIDKey, kid))
+		for _, a := range alg {
+			require.NoError(t, key.Set(jwk.AlgorithmKey, a))
+		}
+		return key
+	}
+	newSet := func(t *testing.T, keys ...jwk.Key) jwk.Set {
+		set := jwk.NewSet()
+		for _, key := range keys {
+			require.NoError(t, set.AddKey(key))
+		}
+		return set
+	}
+
+	for _, alg := range []jwa.KeyEncryptionAlgorithm{jwa.PBES2_HS256_A128KW(), jwa.PBES2_HS384_A192KW(), jwa.PBES2_HS512_A256KW()} {
+		t.Run(alg.String(), func(t *testing.T) {
+			hdrs := jwe.NewHeaders()
+			require.NoError(t, hdrs.Set(jwe.KeyIDKey, kid))
+
+			compact, err := jwe.Encrypt([]byte(payload),
+				jwe.WithKey(alg, password, jwe.WithPerRecipientHeaders(hdrs)),
+				jwe.WithPBES2Count(1000))
+			require.NoError(t, err)
+
+			// With two recipients, "alg" is only in the per-recipient headers.
+			multi, err := jwe.Encrypt([]byte(payload), jwe.WithJSON(),
+				jwe.WithKey(alg, password, jwe.WithPerRecipientHeaders(hdrs)),
+				jwe.WithKey(alg, password, jwe.WithPerRecipientHeaders(hdrs)),
+				jwe.WithPBES2Count(1000))
+			require.NoError(t, err)
+
+			for name, msg := range map[string][]byte{"protected header": compact, "recipient header": multi} {
+				t.Run(name, func(t *testing.T) {
+					for _, requireKid := range []bool{true, false} {
+						t.Run(fmt.Sprintf("require kid %t", requireKid), func(t *testing.T) {
+							_, err := jwe.Decrypt(msg, jwe.WithKeySet(newSet(t, newKey(t)), jwe.WithRequireKid(requireKid)))
+							require.ErrorIs(t, err, jwe.DecryptError())
+							require.ErrorContains(t, err, `key "password" in set has no "alg" field`)
+							require.ErrorContains(t, err, `set "alg" on the JWK`)
+							require.ErrorContains(t, err, `jwe.WithKey`)
+
+							plaintext, err := jwe.Decrypt(msg, jwe.WithKeySet(newSet(t, newKey(t, alg)), jwe.WithRequireKid(requireKid)))
+							require.NoError(t, err, `a JWK that declares the PBES2 algorithm should decrypt`)
+							require.Equal(t, payload, string(plaintext))
+						})
+					}
+
+					plaintext, err := jwe.Decrypt(msg, jwe.WithKey(alg, newKey(t)))
+					require.NoError(t, err, `jwe.WithKey with an explicit algorithm should decrypt`)
+					require.Equal(t, payload, string(plaintext))
+				})
+			}
+		})
+	}
+}

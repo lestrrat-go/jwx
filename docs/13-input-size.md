@@ -64,8 +64,12 @@ key-unwrap work. `jwe.Decrypt` rejects messages with more than
 `PBES2-HS256+A128KW` and friends run PBKDF2 over an iteration count
 that the producer chose. `jwe.Decrypt` rejects counts outside
 `[jwe.WithMinPBES2Count, jwe.WithMaxPBES2Count]`. Note that
-`jwe.Decrypt` only reaches the PBES2 path when the caller explicitly
-configures a password key via `jwe.WithKey`.
+`jwe.Decrypt` runs PBKDF2 only with a PBES2 algorithm that your code
+chose: one passed to `jwe.WithKey`, the `alg` of a JWK in
+`jwe.WithKeySet`, or one sent by a `jwe.KeyProvider`. A JWK with no
+`alg` is not used for a PBES2 message. Each PBES2 key tried against a
+recipient runs PBKDF2 once, so the cost also grows with the number of
+recipients and keys.
 
 ### JWE: AES-CBC intermediate buffer
 

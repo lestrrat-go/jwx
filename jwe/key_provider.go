@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/lestrrat-go/jwx/v3/jwa"
+	"github.com/lestrrat-go/jwx/v3/jwe/jwebb"
 	"github.com/lestrrat-go/jwx/v3/jwk"
 )
 
@@ -134,8 +135,8 @@ func (kp *keySetProvider) selectKey(sink KeySink, key jwk.Key, r Recipient, msg 
 	// Fall back to the recipient's declared "alg" (per-recipient header,
 	// then protected header), matching the preference order used when
 	// jwe.Decrypt verifies the chosen key's algorithm against the message.
-	// jwe.Decrypt re-checks agreement before use, so trusting the header
-	// alg here does not widen the attack surface.
+	// The sender chooses that value, so PBES2 algorithms are not taken
+	// from it.
 	for _, hdr := range []Headers{r.Headers(), msg.ProtectedHeaders()} {
 		if hdr == nil {
 			continue
@@ -147,6 +148,12 @@ func (kp *keySetProvider) selectKey(sink KeySink, key jwk.Key, r Recipient, msg 
 		kalg, ok := jwa.LookupKeyEncryptionAlgorithm(v.String())
 		if !ok {
 			continue
+		}
+		if jwebb.IsPBES2(kalg.String()) {
+			// A PBES2 message makes the recipient run PBKDF2 with a
+			// sender-chosen count, so only the JWK may select it.
+			kid, _ := key.KeyID()
+			return fmt.Errorf(`key %q in set has no "alg" field, and jwe.WithKeySet does not take the password-based algorithm %q from the message header; set "alg" on the JWK to the algorithm you accept, or use jwe.WithKey(alg, key)`, kid, kalg)
 		}
 		sink.Key(kalg, key)
 		return nil

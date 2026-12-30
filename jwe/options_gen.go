@@ -485,10 +485,11 @@ func WithMaxDecompressBufferSize(v int64) GlobalDecryptOption {
 // The cap is applied per recipient. RFC 7516 §5.3 allows each
 // recipient of a JSON-serialized JWE to carry its own "p2c" iteration
 // count in its per-recipient unprotected header, and jwe.Decrypt
-// honors that. For a JWE with N recipients, the worst-case PBKDF2
-// cost is therefore on the order of N * MaxPBES2Count iterations per
-// decrypt attempt. When accepting multi-recipient JSON JWEs from
-// untrusted senders, also clamp jwe.WithMaxRecipients.
+// honors that. Each PBES2 key tried against a recipient runs PBKDF2
+// once, so for N recipients and K such keys the worst case is on the
+// order of N * K * MaxPBES2Count iterations per jwe.Decrypt call.
+// When accepting multi-recipient JSON JWEs from untrusted senders,
+// also clamp jwe.WithMaxRecipients.
 //
 // This option can be used for `jwe.Settings()`, which changes the behavior
 // globally, or for `jwe.Decrypt()`, which changes the behavior for that
