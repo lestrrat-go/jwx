@@ -71,8 +71,12 @@ key-unwrap work. `jwe.Decrypt` rejects messages with more than
 that the producer chose. `jwe.Decrypt` rejects counts outside
 `[jwe.WithMinPBES2Count, jwe.WithMaxPBES2Count]` (defaults **1,000**
 and **1,000,000** — 1M covers OWASP 2023's 600k HS256 baseline with
-headroom). Note that `jwe.Decrypt` only reaches the PBES2 path when
-the caller explicitly configures a password key via `jwe.WithKey`.
+headroom). `jwe.Decrypt` runs PBKDF2 only with a PBES2 algorithm that your code
+chose: one passed to `jwe.WithKey`, the `alg` of a JWK in
+`jwe.WithKeySet`, or one sent by a `jwe.KeyProvider`. `jwe.WithKeySet`
+skips a JWK with no `alg` for a PBES2 message. Each eligible PBES2 key
+runs PBKDF2 at most once per recipient, so the cost also grows with the
+number of recipients and keys.
 
 ### JWE: AES-CBC intermediate buffer
 

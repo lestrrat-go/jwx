@@ -190,24 +190,26 @@ options:
       for PBKDF2-HMAC-SHA256 with headroom for peers that ship higher
       counts.
 
-      Decrypting a PBES2-wrapped JWE runs PBKDF2 over a caller-supplied
-      iteration count. jwe.Decrypt only reaches the PBES2 code path when
-      the caller explicitly configures a password key via
-      jwe.WithKey(jwa.PBES2_*..., passwordBytes); callers that never
-      configure PBES2 are unaffected. Callers that do configure PBES2
-      decryption on an untrusted input surface have exposed a
-      password-check-equivalent cost per request (on the order of tens
-      of milliseconds of CPU at the default cap) and MUST rate-limit
-      accordingly. Use this option to clamp the cap lower if your
-      deployment cannot tolerate the default worst case.
+      Decrypting a PBES2-wrapped JWE runs PBKDF2 over a message-supplied
+      iteration count. jwe.Decrypt does so only with a PBES2 algorithm
+      that the caller chose: one passed to jwe.WithKey, the "alg" of a
+      JWK in jwe.WithKeySet, or one sent by a jwe.KeyProvider.
+      jwe.WithKeySet does not take a PBES2 algorithm from the message
+      header. Callers that accept PBES2 messages from untrusted senders
+      have exposed a password-check-equivalent cost per request (one
+      attempt at the default cap can take hundreds of milliseconds of
+      CPU) and MUST rate-limit accordingly. Use this option to clamp
+      the cap lower if your deployment cannot tolerate the default
+      worst case.
 
       The cap is applied per recipient. RFC 7516 §5.3 allows each
       recipient of a JSON-serialized JWE to carry its own "p2c" iteration
       count in its per-recipient unprotected header, and jwe.Decrypt
-      honors that. For a JWE with N recipients, the worst-case PBKDF2
-      cost is therefore on the order of N * MaxPBES2Count iterations per
-      decrypt attempt. When accepting multi-recipient JSON JWEs from
-      untrusted senders, also clamp jwe.WithMaxRecipients.
+      honors that. Each eligible PBES2 key runs PBKDF2 at most once per
+      recipient, so for N recipients and K such keys the worst case is on
+      the order of N * K * MaxPBES2Count iterations per jwe.Decrypt call.
+      When accepting multi-recipient JSON JWEs from untrusted senders,
+      also clamp jwe.WithMaxRecipients.
 
       This option can be used for `jwe.Settings()`, which changes the behavior
       globally, or for `jwe.Decrypt()`, which changes the behavior for that

@@ -43,9 +43,10 @@ var disabledKeyAlgs atomic.Pointer[map[string]struct{}]
 
 func init() {
 	// maxPBES2Count: 1_000_000 covers OWASP 2023's 600k HS256 floor with
-	// headroom for peers that ship higher. PBES2 decrypt is only reachable
-	// when the caller explicitly configures a password key, so this cap
-	// gates per-attempt cost, not exposure.
+	// headroom for peers that ship higher. PBKDF2 runs only for a PBES2
+	// algorithm that the caller chose (jwe.WithKey, the "alg" of a JWK in
+	// jwe.WithKeySet, or a custom jwe.KeyProvider). This cap limits the cost
+	// of each such attempt.
 	maxPBES2Count.Store(1_000_000)
 	minPBES2Count.Store(1000)
 	// pbes2Count: 0 means "no global override" — the per-variant default
@@ -1244,10 +1245,12 @@ func (ec *encryptContext) EncryptMessage(payload []byte, cek []byte) ([]byte, er
 //	jwe.Decrypt(..., jwe.WithMaxDecompressBufferSize(250*1024)) // changes just for this call
 //
 // PBES2 amplification: PBES2 algorithms (PBES2-HS256+A128KW, etc.)
-// derive the CEK via PBKDF2 with the iteration count taken from the
-// JWE's `p2c` header. An attacker-controlled iteration count multiplied
-// by `WithMaxRecipients` is the major CPU-amplification vector on the
-// decrypt side. Bound it via `WithMaxPBES2Count` (default 1,000,000)
+// use PBKDF2, with the iteration count taken from the JWE's `p2c` header,
+// to derive the key-encryption key that unwraps the content-encryption
+// key. An attacker-controlled iteration count, multiplied by the number of
+// recipients (see `WithMaxRecipients`) and of eligible PBES2 keys, is the
+// major CPU-amplification vector on the decrypt side. Bound it via
+// `WithMaxPBES2Count` (default 1,000,000)
 // and reject too-low counts via `WithMinPBES2Count` (default 1000;
 // RFC 7518 §4.8.1.2 floor — note OWASP 2023 recommends ≥600,000 for
 // production password-derived key material). Both options accept a

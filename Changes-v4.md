@@ -315,15 +315,14 @@ For a step-by-step migration guide with before/after code examples, see [MIGRATI
   - v3→v4 upgrade at rest: tokens sitting in storage with `p2c=10000`
     still decrypt under v4 defaults.
 
-  **Security note on DoS.** PBES2 decryption runs PBKDF2 over a
-  caller-controlled iteration count. v4's higher cap does *not* widen
-  who can force PBKDF2 work: `jwe.Decrypt` only reaches the PBES2 code
-  path when the caller explicitly configures a password key via
-  `jwe.WithKey(jwa.PBES2_*..., passwordBytes)`. Callers who don't use
-  PBES2 are unaffected. Callers who *do* accept PBES2 on an untrusted
-  input surface have exposed a password-check-equivalent cost per
-  request (tens of milliseconds of CPU at the default cap) and MUST
-  rate-limit accordingly — the library cannot do this for them. Use
+  **PBES2 decryption cost.** PBES2 decryption runs PBKDF2 over a
+  message-supplied iteration count. `jwe.Decrypt` does so only with a
+  PBES2 algorithm that the caller chose: one passed to `jwe.WithKey`, the
+  `alg` of a JWK in `jwe.WithKeySet`, or one sent by a `jwe.KeyProvider`.
+  Callers who accept PBES2 on an untrusted input surface have exposed a
+  password-check-equivalent cost per request (one attempt at the default
+  cap can take hundreds of milliseconds of CPU) and MUST rate-limit
+  accordingly — the library cannot do this for them. Use
   `jwe.WithMaxPBES2Count` to clamp the cap lower if needed.
 
 * ML-KEM (FIPS 203) key encapsulation for JWE is provided as a companion
