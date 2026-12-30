@@ -5,6 +5,10 @@ v3 has many incompatibilities with v2. To see the full list of differences betwe
 v2 and v3, please read the Changes-v3.md file (https://github.com/lestrrat-go/jwx/blob/develop/v3/Changes-v3.md)
 
 v3.6.2 UNRELEASED
+  * [jwe] `jwe.Decrypt` with `jwe.WithKeySet` now uses a PBES2 algorithm only
+    when the JWK declares it in "alg". A PBES2 message no longer decrypts with
+    a JWK that has no "alg". Set "alg" on the JWK, or pass the algorithm and
+    password to `jwe.WithKey`. Other algorithms are selected as before.
   * [jws] `jws.Sign` with `jws.WithJSON()` and `b64=false` now accepts a
     non-detached payload that contains ".", such as the `$.02` example in
     RFC 7797 section 4.2. Compact serialization still rejects it.

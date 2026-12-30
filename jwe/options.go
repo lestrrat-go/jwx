@@ -181,6 +181,11 @@ func WithKey(alg jwa.KeyAlgorithm, key any, options ...WithKeySuboption) Encrypt
 // `alg` (or, when the JWK lacks `alg`, the recipient's declared `alg`)
 // drives the decrypt-time dispatch.
 //
+// PBES2 algorithms are never taken from the header. To decrypt a
+// `PBES2-*` message with a key set, the JWK must declare that algorithm
+// in `alg`. A key without `alg` is skipped. You can also pass the
+// algorithm and the password to `jwe.WithKey`.
+//
 // By default WithKeySet requires the JWE to carry a `kid` header that
 // matches a key in the set. Pass `WithRequireKid(false)` to fall back
 // to trying every key in the set (slower, looser; intended for legacy
@@ -191,9 +196,9 @@ func WithKey(alg jwa.KeyAlgorithm, key any, options ...WithKeySuboption) Encrypt
 // Security note: the recipient's per-recipient header is unprotected.
 // When the selected JWK has no `alg`, the keyset provider falls back
 // to the per-recipient `alg`, then the protected header's `alg`.
-// `jwe.Decrypt` re-checks `alg` against the integrity-protected
-// protected header before any cryptographic call (RFC 7516 §7.2.1
-// disjointness).
+// `jwe.Decrypt` rejects a recipient whose `alg` differs from the
+// protected header's `alg`. An `alg` that appears only in the
+// per-recipient header is not authenticated.
 func WithKeySet(set jwk.Set, options ...WithKeySetSuboption) DecryptOption {
 	requireKid := true
 	for _, option := range options {
