@@ -4,7 +4,7 @@ Changes
 v3 has many incompatibilities with v2. To see the full list of differences between
 v2 and v3, please read the Changes-v3.md file (https://github.com/lestrrat-go/jwx/blob/develop/v3/Changes-v3.md)
 
-v3.6.2 UNRELEASED
+v3.6.2 31 Dec 2026
   * [jwe] `jwe.Decrypt` with `jwe.WithKeySet` now uses a PBES2 algorithm only
     when the JWK declares it in "alg". A PBES2 message no longer decrypts with
     a JWK that has no "alg". Set "alg" on the JWK, or pass the algorithm and
