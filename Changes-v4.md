@@ -315,8 +315,8 @@ For a step-by-step migration guide with before/after code examples, see [MIGRATI
   - v3→v4 upgrade at rest: tokens sitting in storage with `p2c=10000`
     still decrypt under v4 defaults.
 
-  **Security note on DoS.** PBES2 decryption runs PBKDF2 over a
-  caller-controlled iteration count. `jwe.Decrypt` does so only with a
+  **PBES2 decryption cost.** PBES2 decryption runs PBKDF2 over a
+  message-supplied iteration count. `jwe.Decrypt` does so only with a
   PBES2 algorithm that the caller chose: one passed to `jwe.WithKey`, the
   `alg` of a JWK in `jwe.WithKeySet`, or one sent by a `jwe.KeyProvider`.
   Callers who accept PBES2 on an untrusted input surface have exposed a

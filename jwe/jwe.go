@@ -1245,10 +1245,12 @@ func (ec *encryptContext) EncryptMessage(payload []byte, cek []byte) ([]byte, er
 //	jwe.Decrypt(..., jwe.WithMaxDecompressBufferSize(250*1024)) // changes just for this call
 //
 // PBES2 amplification: PBES2 algorithms (PBES2-HS256+A128KW, etc.)
-// derive the CEK via PBKDF2 with the iteration count taken from the
-// JWE's `p2c` header. An attacker-controlled iteration count, multiplied
-// by the number of recipients (see `WithMaxRecipients`) and of PBES2 keys
-// tried, is the major CPU-amplification vector on the decrypt side. Bound it via `WithMaxPBES2Count` (default 1,000,000)
+// use PBKDF2, with the iteration count taken from the JWE's `p2c` header,
+// to derive the key-encryption key that unwraps the content-encryption
+// key. An attacker-controlled iteration count, multiplied by the number of
+// recipients (see `WithMaxRecipients`) and of eligible PBES2 keys, is the
+// major CPU-amplification vector on the decrypt side. Bound it via
+// `WithMaxPBES2Count` (default 1,000,000)
 // and reject too-low counts via `WithMinPBES2Count` (default 1000;
 // RFC 7518 §4.8.1.2 floor — note OWASP 2023 recommends ≥600,000 for
 // production password-derived key material). Both options accept a
