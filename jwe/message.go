@@ -377,6 +377,10 @@ func (m *Message) UnmarshalJSON(buf []byte) error {
 		return fmt.Errorf(`failed to decode protected headers (2): %w`, err)
 	}
 
+	// Collect the recipients separately, so that they replace the ones left in m
+	// by an earlier decode.
+	var recipients []Recipient
+
 	// if this were a flattened message, we would see a "header" and "ciphertext"
 	// field. TODO: do both of these conditions need to meet, or just one?
 	if flattened {
@@ -405,7 +409,7 @@ func (m *Message) UnmarshalJSON(buf []byte) error {
 			}
 		}
 
-		m.recipients = append(m.recipients, recipient)
+		recipients = append(recipients, recipient)
 	} else {
 		for i, recipientbuf := range proxy.Recipients {
 			recipient := NewRecipient()
@@ -413,7 +417,7 @@ func (m *Message) UnmarshalJSON(buf []byte) error {
 				return fmt.Errorf(`failed to decode recipient at index %d: %w`, i, err)
 			}
 
-			m.recipients = append(m.recipients, recipient)
+			recipients = append(recipients, recipient)
 		}
 	}
 
@@ -467,6 +471,7 @@ func (m *Message) UnmarshalJSON(buf []byte) error {
 		}
 	}
 
+	m.recipients = recipients
 	if len(m.recipients) == 0 {
 		if err := m.makeDummyRecipient(proxy.EncryptedKey, m.protectedHeaders); err != nil {
 			return fmt.Errorf(`failed to setup recipient: %w`, err)

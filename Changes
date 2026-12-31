@@ -13,6 +13,8 @@ v3.6.3 UNRELEASED
     message has more recipients than the global limit, which is 100 by default.
     Use `jwe.Settings(jwe.WithMaxRecipients(n))` to change it. Zero or a
     negative value removes the limit.
+  * [jwe] `json.Unmarshal` into a `jwe.Message` that already has recipients now
+    replaces them with the recipients of the new message.
 
 v3.6.2 31 Dec 2026
   * [jwe] `jwe.Decrypt` with `jwe.WithKeySet` now uses a PBES2 algorithm only

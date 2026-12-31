@@ -1859,8 +1859,39 @@ func TestMaxRecipients(t *testing.T) {
 				require.NoError(t, err)
 
 				require.NoError(t, json.Unmarshal(makeMessage(3), m))
+				require.Equal(t, 3, len(m.Recipients()))
 				require.ErrorContains(t, json.Unmarshal(makeMessage(101), m), `too many recipients in JWE message (101 > 100)`)
 			})
+		}
+	})
+
+	t.Run("decoding into a used message replaces its recipients", func(t *testing.T) {
+		var flattened map[string]any
+		require.NoError(t, json.Unmarshal(makeMessage(1), &flattened))
+		delete(flattened, "recipients")
+		flattened["encrypted_key"] = parsed["encrypted_key"]
+		single, err := json.Marshal(flattened)
+		require.NoError(t, err)
+		delete(flattened, "encrypted_key")
+		none, err := json.Marshal(flattened)
+		require.NoError(t, err)
+
+		m := jwe.NewMessage()
+		for _, tc := range []struct {
+			name     string
+			buf      []byte
+			expected int
+		}{
+			{name: "at the limit", buf: makeMessage(100), expected: 100},
+			{name: "at the limit again", buf: makeMessage(100), expected: 100},
+			{name: "fewer recipients", buf: makeMessage(3), expected: 3},
+			{name: "flattened", buf: single, expected: 1},
+			{name: "flattened again", buf: single, expected: 1},
+			{name: "several recipients", buf: makeMessage(2), expected: 2},
+			{name: "no recipients member", buf: none, expected: 1},
+		} {
+			require.NoError(t, json.Unmarshal(tc.buf, m), tc.name)
+			require.Equal(t, tc.expected, len(m.Recipients()), tc.name)
 		}
 	})
 
