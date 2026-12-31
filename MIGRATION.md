@@ -469,6 +469,18 @@ jwe.Encrypt(payload, jwe.WithKey(alg, key), jwe.WithLegacyHeaderMerging(true))
 jwe.Encrypt(payload, jwe.WithKey(alg, key))
 ```
 
+Since v4.10.0, `jwe.WithKeySet` skips a key that has no `alg`, as `jws.WithKeySet` does. Set `alg` on the key, or opt in:
+
+```go
+// Before: a key without "alg" uses the algorithm in the message
+jwe.Decrypt(encrypted, jwe.WithKeySet(set))
+
+// After: set "alg" on each key (recommended), or pass the suboption
+jwe.Decrypt(encrypted, jwe.WithKeySet(set, jwe.WithInferAlgorithmFromKey(true)))
+```
+
+"dir" and PBES2 algorithms always need `alg` on the key.
+
 ### Recipe 13: JWT Validation Errors
 
 v3 exposed sentinel validation errors as zero-argument functions (`jwt.TokenExpiredError()`, `jwt.InvalidIssuerError()`, etc.) returning a singleton `error`. v4 promotes them to struct types carrying the values used in the comparison (`Expiration`, `Now`, `Skew`, `IssuedAt`, `NotBefore`, etc.), which means the call-site idiom changes.

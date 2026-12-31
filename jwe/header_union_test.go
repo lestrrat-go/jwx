@@ -48,7 +48,7 @@ func TestHeaderUnionProducerConsumer(t *testing.T) {
 	var selected any
 	var recipient jwe.Recipient
 	var msg jwe.Message
-	plaintext, err := jwe.Decrypt(wire, jwe.WithKeySet(set), jwe.WithKeyUsed(&selected),
+	plaintext, err := jwe.Decrypt(wire, jwe.WithKeySet(set, jwe.WithInferAlgorithmFromKey(true)), jwe.WithKeyUsed(&selected),
 		jwe.WithMessage(&msg), jwe.WithDecryptedRecipient(&recipient))
 	require.NoError(t, err)
 	require.Equal(t, "payload", string(plaintext))
@@ -121,7 +121,7 @@ func TestHeaderUnionProducerConsumer(t *testing.T) {
 		obj["unprotected"] = json.RawMessage(`{"alg":"A128KW","kid":"key-1","enc":"A128GCM"}`)
 		duplicate, err := json.Marshal(obj)
 		require.NoError(t, err)
-		_, err = jwe.Decrypt(duplicate, jwe.WithKeySet(set))
+		_, err = jwe.Decrypt(duplicate, jwe.WithKeySet(set, jwe.WithInferAlgorithmFromKey(true)))
 		require.Error(t, err)
 	})
 
@@ -138,7 +138,7 @@ func TestHeaderUnionProducerConsumer(t *testing.T) {
 		obj["recipients"] = recipients
 		general, err := json.Marshal(obj)
 		require.NoError(t, err)
-		plain, err := jwe.Decrypt(general, jwe.WithKeySet(set))
+		plain, err := jwe.Decrypt(general, jwe.WithKeySet(set, jwe.WithInferAlgorithmFromKey(true)))
 		require.NoError(t, err)
 		require.Equal(t, "payload", string(plain))
 	})
@@ -164,7 +164,7 @@ func TestHeaderUnionProducerConsumer(t *testing.T) {
 		obj["header"] = json.RawMessage(`{"\u0061lg":"A128KW"}`)
 		duplicate, err := json.Marshal(obj)
 		require.NoError(t, err)
-		_, err = jwe.Decrypt(duplicate, jwe.WithKeySet(set))
+		_, err = jwe.Decrypt(duplicate, jwe.WithKeySet(set, jwe.WithInferAlgorithmFromKey(true)))
 		require.Error(t, err)
 	})
 
@@ -201,7 +201,7 @@ func TestHeaderUnionProducerConsumer(t *testing.T) {
 		require.NoError(t, err)
 		_, err = jwe.Parse(duplicate)
 		require.NoError(t, err)
-		_, err = jwe.Decrypt(duplicate, jwe.WithKeySet(set))
+		_, err = jwe.Decrypt(duplicate, jwe.WithKeySet(set, jwe.WithInferAlgorithmFromKey(true)))
 		require.Error(t, err)
 	})
 }
@@ -346,7 +346,7 @@ func TestHeaderUnionParameterLocations(t *testing.T) {
 			obj["tag"] = enc(sealed[len(sealed)-gcm.Overhead():])
 			wire, err := json.Marshal(obj)
 			require.NoError(t, err)
-			plain, err := jwe.Decrypt(wire, jwe.WithKeySet(set))
+			plain, err := jwe.Decrypt(wire, jwe.WithKeySet(set, jwe.WithInferAlgorithmFromKey(true)))
 			require.NoError(t, err)
 			require.Equal(t, "payload", string(plain))
 		})

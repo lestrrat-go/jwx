@@ -164,6 +164,7 @@ type identContentEncryptionAlgorithm struct{}
 type identContext struct{}
 type identCritValidation struct{}
 type identDecryptedRecipient struct{}
+type identInferAlgorithmFromKey struct{}
 type identKey struct{}
 type identKeyProvider struct{}
 type identKeyUsed struct{}
@@ -210,6 +211,10 @@ func (identCritValidation) String() string {
 
 func (identDecryptedRecipient) String() string {
 	return "WithDecryptedRecipient"
+}
+
+func (identInferAlgorithmFromKey) String() string {
+	return "WithInferAlgorithmFromKey"
 }
 
 func (identKey) String() string {
@@ -374,6 +379,25 @@ func WithCritValidation(v bool) DecryptOption {
 // it for authorization decisions.
 func WithDecryptedRecipient(v *Recipient) DecryptOption {
 	return &decryptOption{option.New(identDecryptedRecipient{}, v)}
+}
+
+// WithInferAlgorithmFromKey specifies whether `jwe.WithKeySet` may use a
+// key that has no `alg` field. The default is false, and such a key is
+// skipped.
+//
+// When this option is set to true, a key without `alg` is used with the
+// `alg` in the recipient's combined message headers. Decryption fails if
+// the key cannot be used with that algorithm. A key that has `alg` is not
+// affected.
+//
+// The algorithms `dir` and `PBES2-*` are never taken from the message,
+// even with this option. To use them with a key set, the key must declare
+// the algorithm in `alg`.
+//
+// It is highly recommended that you fix your key to contain a proper `alg`
+// field instead of resorting to using this option.
+func WithInferAlgorithmFromKey(v bool) WithKeySetSuboption {
+	return &withKeySetSuboption{option.New(identInferAlgorithmFromKey{}, v)}
 }
 
 func WithKeyProvider(v KeyProvider) DecryptOption {

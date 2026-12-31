@@ -395,9 +395,23 @@ source: [examples/jwe_decrypt_with_key_example_test.go](https://github.com/jwx-g
 
 ## Decrypting using a JWKS
 
-To decrypt a payload using JWKS, the JWE's `kid` selects a key from the set. When a JWK has no `alg`, the algorithm
-comes from the recipient's combined JWE headers. `jwe.Decrypt` checks the selected algorithm against that combined
-header before decryption.
+**Changed in v4.10.0:** `jwe.WithKeySet` skips a JWK that has no `alg`. Before v4.10.0, `jwe.Decrypt` used such a key
+with the `alg` from the message. The new default matches `jws.WithKeySet`, where the owner of the key chooses the
+algorithm.
+
+To decrypt a payload using JWKS, the JWE's `kid` selects a key from the set, and the key's `alg` selects the algorithm.
+`jwe.Decrypt` checks that algorithm against the recipient's combined JWE headers before decryption.
+
+If a JWK has no `alg`, do one of the following:
+
+- Set `alg` on the JWK. This is the recommended way.
+- Pass the algorithm and the key to `jwe.WithKey`.
+- Pass `jwe.WithInferAlgorithmFromKey(true)` to `jwe.WithKeySet`. A key without `alg` is then used with the `alg` from
+  the message headers. `dir` and the PBES2 algorithms are never taken from the message, even with this option.
+
+```go
+jwe.Decrypt(encrypted, jwe.WithKeySet(set, jwe.WithInferAlgorithmFromKey(true)))
+```
 
 For each recipient, `jwe.Decrypt` reads the protected, shared unprotected, and recipient headers as one set of
 parameters. The same name cannot occur in more than one of those objects, even when the values match. A successful

@@ -117,6 +117,25 @@ options:
       WithMessage provides a message object to be populated by `jwe.Decrypt`
       Using this option allows you to decrypt AND obtain the `jwe.Message`
       in one go.
+  - ident: InferAlgorithmFromKey
+    interface: WithKeySetSuboption
+    argument_type: bool
+    comment: |
+      WithInferAlgorithmFromKey specifies whether `jwe.WithKeySet` may use a
+      key that has no `alg` field. The default is false, and such a key is
+      skipped.
+
+      When this option is set to true, a key without `alg` is used with the
+      `alg` in the recipient's combined message headers. Decryption fails if
+      the key cannot be used with that algorithm. A key that has `alg` is not
+      affected.
+
+      The algorithms `dir` and `PBES2-*` are never taken from the message,
+      even with this option. To use them with a key set, the key must declare
+      the algorithm in `alg`.
+
+      It is highly recommended that you fix your key to contain a proper `alg`
+      field instead of resorting to using this option.
   - ident: RequireKid
     interface: WithKeySetSuboption
     argument_type: bool

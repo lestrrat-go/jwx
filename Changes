@@ -4,6 +4,16 @@ Changes
 v4 has many incompatibilities with v3. To see the full list of differences between
 v3 and v4, please read the [Changes-v4.md file](./Changes-v4.md). Coding Agents should read [MIGRATION-v4.md](./MIGRATION-v4.md)
 
+v4.10.0 UNRELEASED
+  * [jwe] BREAKING: `jwe.WithKeySet` now skips a key that has no "alg". A set
+    whose keys omit "alg" no longer decrypts by default. This matches
+    `jws.WithKeySet`, where the owner of the key chooses the algorithm. Set
+    "alg" on the JWK, use `jwe.WithKey`, or pass the option below.
+  * [jwe] Added `jwe.WithInferAlgorithmFromKey(true)`, a suboption of
+    `jwe.WithKeySet`. It uses a key without "alg" with the algorithm in the
+    message. "dir" and PBES2 algorithms are never taken from the message, so
+    a key for them must declare "alg".
+
 v4.9.1 31 December 2026
   * [jwe] `jwe.Decrypt` with `jwe.WithKeySet` now uses a PBES2 algorithm only
     when the JWK declares it in "alg". A PBES2 message no longer decrypts with

@@ -50,7 +50,7 @@ import (
 // is responsible for sending keys into the `sink`.
 //
 // When called, the `KeyProvider` created by `jwe.WithKey()` sends the same key,
-// `jwe.WithKeySet()` sends keys that matches a particular `kid` and `alg`,
+// `jwe.WithKeySet()` sends keys that match a particular `kid` and declare an `alg`,
 // and finally `jwe.WithKeyProvider()` allows you to execute arbitrary
 // logic to provide keys. If you are providing a custom `KeyProvider`,
 // you should execute the necessary checks or retrieval of keys, and
@@ -109,8 +109,9 @@ func (kp *staticKeyProvider) FetchKeys(_ context.Context, sink KeySink, _ Recipi
 }
 
 type keySetProvider struct {
-	set        jwk.Set
-	requireKid bool
+	set            jwk.Set
+	requireKid     bool
+	inferAlgorithm bool // true if a key without "alg" may use the message's algorithm
 }
 
 func (kp *keySetProvider) selectKey(sink KeySink, key jwk.Key, r Recipient, msg *Message) error {
@@ -136,9 +137,14 @@ func (kp *keySetProvider) selectKey(sink KeySink, key jwk.Key, r Recipient, msg 
 		return nil
 	}
 
+	if !kp.inferAlgorithm {
+		kid, _ := key.KeyID()
+		return fmt.Errorf(`key %q in set has no "alg" field; set "alg" on the JWK to the algorithm you accept, use jwe.WithKey(alg, key), or pass jwe.WithInferAlgorithmFromKey(true) to jwe.WithKeySet`, kid)
+	}
+
 	// Decrypt supplies the resolved header as r.Headers() for key-set
 	// selection, then checks the chosen algorithm again before use. The sender
-	// chooses that value, so PBES2 algorithms are not taken from it.
+	// chooses that value, so "dir" and PBES2 algorithms are not taken from it.
 	for _, hdr := range []Headers{r.Headers(), msg.ProtectedHeaders()} {
 		if hdr == nil {
 			continue
@@ -150,6 +156,10 @@ func (kp *keySetProvider) selectKey(sink KeySink, key jwk.Key, r Recipient, msg 
 		kalg, ok := jwa.LookupKeyEncryptionAlgorithm(v.String())
 		if !ok {
 			continue
+		}
+		if jwebb.IsDirect(kalg.String()) {
+			kid, _ := key.KeyID()
+			return fmt.Errorf(`key %q in set has no "alg" field, and jwe.WithKeySet does not take the algorithm %q from the message header; set "alg" on the JWK to the algorithm you accept, or use jwe.WithKey(alg, key)`, kid, kalg)
 		}
 		if jwebb.IsPBES2(kalg.String()) {
 			// A PBES2 message makes the recipient run PBKDF2 with a
