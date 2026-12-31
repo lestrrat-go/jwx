@@ -248,6 +248,11 @@ type Message struct {
 	// When this flag is true, UnmarshalJSON() will populate the
 	// rawProtectedHeaders field
 	storeProtectedHeaders bool
+	// maxRecipients is the per-call recipient limit read by UnmarshalJSON().
+	// It applies only when hasMaxRecipients is true, because zero and negative
+	// values mean "no limit". Otherwise the global setting applies.
+	maxRecipients    int
+	hasMaxRecipients bool
 }
 
 // populater is an interface for things that may modify the

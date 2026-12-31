@@ -22,6 +22,14 @@ v4.10.0 UNRELEASED
     application.
   * [jwe] Added `jwe.RegisterAlgorithmForKeyType`, which adds a custom key
     encryption algorithm to those that fit a key type.
+  * [jwe] `jwe.Parse` and `jwe.Decrypt` now apply `jwe.WithMaxRecipients` before
+    they decode the recipients of a JSON message. A message that is over the
+    limit and also has a malformed protected header or recipient now returns
+    the "too many recipients" error.
+  * [jwe] `json.Unmarshal` into a `jwe.Message` now returns an error when the
+    message has more recipients than the global limit, which is 100 by default.
+    Use `jwe.Settings(jwe.WithMaxRecipients(n))` to change it. Zero or a
+    negative value removes the limit.
 
   Note: this behavior matches `jws`. `jws.WithKeySet` also skips a key that
   has no "alg", and `jws.WithInferAlgorithmFromKey(true)` is its opt-in. Both
