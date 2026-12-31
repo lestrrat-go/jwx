@@ -15,6 +15,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -270,10 +271,9 @@ func TestParse_RSAES_OAEP_AES_GCM(t *testing.T) {
 				require.Equal(t, pkJwk, used)
 			})
 			t.Run("WithKeySet (JWK without alg)", func(t *testing.T) {
-				// Regression for JWE-20260415151950-033: keys from JWK Sets
-				// that omit "alg" (common for IdP-published encryption keys)
-				// must still be selectable when the recipient's header
-				// declares the algorithm.
+				// Keys from JWK Sets that omit "alg" are selectable with
+				// jwe.WithInferAlgorithmFromKey(true) when the recipient's
+				// header declares the algorithm.
 				pkJwk, err := jwk.Import[jwk.Key](rawkey)
 				require.NoError(t, err, `jwk.Import should succeed`)
 				_, hasAlg := pkJwk.Algorithm()
@@ -282,7 +282,7 @@ func TestParse_RSAES_OAEP_AES_GCM(t *testing.T) {
 				require.NoError(t, set.AddKey(pkJwk))
 
 				var used any
-				plaintext, err = jwe.Decrypt(encrypted, jwe.WithKeySet(set, jwe.WithRequireKid(false)), jwe.WithKeyUsed(&used))
+				plaintext, err = jwe.Decrypt(encrypted, jwe.WithKeySet(set, jwe.WithRequireKid(false), jwe.WithInferAlgorithmFromKey(true)), jwe.WithKeyUsed(&used))
 				require.NoError(t, err, `jwe.Decrypt with alg-less JWK should succeed`)
 				require.Equal(t, payload, string(plaintext), "jwe.Decrypt should produce the same plaintext")
 				require.Equal(t, pkJwk, used)
@@ -2176,8 +2176,8 @@ func TestDecryptRejectsAlgConflictBetweenProtectedAndPerRecipient(t *testing.T) 
 }
 
 // TestDecryptKeySetSourcesAlgFromProtectedHeader pins that
-// keySetProvider.selectKey, when the JWK has no "alg" of its own,
-// continues to source alg from the message — but the disjointness
+// keySetProvider.selectKey, when the JWK has no "alg" of its own and
+// jwe.WithInferAlgorithmFromKey(true) is given, sources alg from the message — but the disjointness
 // guarantee enforced elsewhere means the per-recipient header cannot
 // silently shadow a protected-header alg. A legitimate multi-recipient
 // JWE that carries alg only in the per-recipient header still
@@ -2201,7 +2201,7 @@ func TestDecryptKeySetSourcesAlgFromProtectedHeader(t *testing.T) {
 	set := jwk.NewSet()
 	require.NoError(t, set.AddKey(jwkPriv))
 
-	decrypted, err := jwe.Decrypt(encrypted, jwe.WithKeySet(set, jwe.WithRequireKid(false)))
+	decrypted, err := jwe.Decrypt(encrypted, jwe.WithKeySet(set, jwe.WithRequireKid(false), jwe.WithInferAlgorithmFromKey(true)))
 	require.NoError(t, err, `Decrypt must succeed when JWK has no alg and message carries alg in protected header`)
 	require.Equal(t, []byte(payload), decrypted)
 }
@@ -2537,11 +2537,7 @@ func TestKeySetProviderSurfacesPerKeyErrors(t *testing.T) {
 	for range 3 {
 		k, err := jwxtest.GenerateRsaJwk()
 		require.NoError(t, err)
-		// Strip the alg so selectKey hits the header-fallback path,
-		// then strip the recipient-header alg... actually the
-		// fallback uses the protected header alg, which IS present
-		// for our test JWE. So instead of testing the no-alg path
-		// (which would succeed), test the use=sig filter path.
+		// Test the use=sig filter path, which runs before "alg" is read.
 		require.NoError(t, k.Set(jwk.KeyUsageKey, "sig"))
 		require.NoError(t, set.AddKey(k))
 	}
@@ -2713,7 +2709,7 @@ func TestDecryptKeySetPBES2RequiresKeyAlgorithm(t *testing.T) {
 				t.Run(name, func(t *testing.T) {
 					for _, requireKid := range []bool{true, false} {
 						t.Run(fmt.Sprintf("require kid %t", requireKid), func(t *testing.T) {
-							_, err := jwe.Decrypt(msg, jwe.WithKeySet(newSet(t, newKey(t)), jwe.WithRequireKid(requireKid)))
+							_, err := jwe.Decrypt(msg, jwe.WithKeySet(newSet(t, newKey(t)), jwe.WithRequireKid(requireKid), jwe.WithInferAlgorithmFromKey(true)))
 							require.ErrorIs(t, err, jwe.DecryptError())
 							require.ErrorContains(t, err, `key "password" in set has no "alg" field`)
 							require.ErrorContains(t, err, `set "alg" on the JWK`)
@@ -2731,5 +2727,184 @@ func TestDecryptKeySetPBES2RequiresKeyAlgorithm(t *testing.T) {
 				})
 			}
 		})
+	}
+}
+
+// TestDecryptKeySetKeyWithoutAlgorithm pins that jwe.WithKeySet skips a key
+// without "alg" unless jwe.WithInferAlgorithmFromKey(true) is given.
+func TestDecryptKeySetKeyWithoutAlgorithm(t *testing.T) {
+	const payload = `lorem ipsum dolor sit amet`
+	const kid = `key-1`
+
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	ecKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	octets := bytes.Repeat([]byte{42}, 32)
+
+	for _, tc := range []struct {
+		alg        jwa.KeyEncryptionAlgorithm
+		encryptKey any
+		decryptKey any
+		declared   bool // the key must declare "alg" even with the option
+	}{
+		{alg: jwa.RSA_OAEP_256(), encryptKey: &rsaKey.PublicKey, decryptKey: rsaKey},
+		{alg: jwa.ECDH_ES_A256KW(), encryptKey: &ecKey.PublicKey, decryptKey: ecKey},
+		{alg: jwa.A256KW(), encryptKey: octets, decryptKey: octets},
+		{alg: jwa.DIRECT(), encryptKey: octets, decryptKey: octets, declared: true},
+		{alg: jwa.PBES2_HS256_A128KW(), encryptKey: octets, decryptKey: octets, declared: true},
+	} {
+		t.Run(tc.alg.String(), func(t *testing.T) {
+			hdrs := jwe.NewHeaders()
+			require.NoError(t, hdrs.Set(jwe.KeyIDKey, kid))
+			encrypted, err := jwe.Encrypt([]byte(payload),
+				jwe.WithKey(tc.alg, tc.encryptKey, jwe.WithPerRecipientHeaders(hdrs)),
+				jwe.WithPBES2Count(1000))
+			require.NoError(t, err)
+
+			key, err := jwk.Import[jwk.Key](tc.decryptKey)
+			require.NoError(t, err)
+			require.NoError(t, key.Set(jwk.KeyIDKey, kid))
+			withoutAlg := jwk.NewSet()
+			require.NoError(t, withoutAlg.AddKey(key))
+
+			declaredKey, err := key.Clone()
+			require.NoError(t, err)
+			require.NoError(t, declaredKey.Set(jwk.AlgorithmKey, tc.alg))
+			withAlg := jwk.NewSet()
+			require.NoError(t, withAlg.AddKey(declaredKey))
+
+			for _, requireKid := range []bool{true, false} {
+				t.Run(fmt.Sprintf("require kid %t", requireKid), func(t *testing.T) {
+					for name, options := range map[string][]jwe.WithKeySetSuboption{
+						"default":      {jwe.WithRequireKid(requireKid)},
+						"option false": {jwe.WithRequireKid(requireKid), jwe.WithInferAlgorithmFromKey(false)},
+					} {
+						t.Run(name, func(t *testing.T) {
+							_, err := jwe.Decrypt(encrypted, jwe.WithKeySet(withoutAlg, options...))
+							require.ErrorIs(t, err, jwe.DecryptError())
+							require.ErrorContains(t, err, `key "key-1" in set has no "alg" field`)
+							require.ErrorContains(t, err, `jwe.WithInferAlgorithmFromKey(true)`)
+
+							plaintext, err := jwe.Decrypt(encrypted, jwe.WithKeySet(withAlg, options...))
+							require.NoError(t, err, `a key that declares "alg" should decrypt`)
+							require.Equal(t, payload, string(plaintext))
+						})
+					}
+
+					t.Run("option true", func(t *testing.T) {
+						options := []jwe.WithKeySetSuboption{jwe.WithRequireKid(requireKid), jwe.WithInferAlgorithmFromKey(true)}
+
+						plaintext, err := jwe.Decrypt(encrypted, jwe.WithKeySet(withAlg, options...))
+						require.NoError(t, err, `a key that declares "alg" should decrypt`)
+						require.Equal(t, payload, string(plaintext))
+
+						plaintext, err = jwe.Decrypt(encrypted, jwe.WithKeySet(withoutAlg, options...))
+						if tc.declared {
+							require.ErrorIs(t, err, jwe.DecryptError())
+							require.ErrorContains(t, err, `key "key-1" in set has no "alg" field`)
+							require.ErrorContains(t, err, `from the message header`)
+							return
+						}
+						require.NoError(t, err)
+						require.Equal(t, payload, string(plaintext))
+					})
+				})
+			}
+		})
+	}
+}
+
+// TestDecryptKeySetInferredAlgorithmFitsKeyType pins that
+// jwe.WithInferAlgorithmFromKey(true) uses the message's "alg" only if it fits
+// the type of the key.
+func TestDecryptKeySetInferredAlgorithmFitsKeyType(t *testing.T) {
+	const payload = `lorem ipsum dolor sit amet`
+
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	p256, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	p384, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	require.NoError(t, err)
+	p521, err := ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
+	require.NoError(t, err)
+	x25519, err := ecdh.X25519().GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	octets := func(n int) []byte { return bytes.Repeat([]byte{42}, n) }
+
+	// One key of each type, to check that the other types are skipped.
+	byType := map[jwa.KeyType]any{jwa.RSA(): rsaKey, jwa.EC(): p256, jwa.OKP(): x25519, jwa.OctetSeq(): octets(32)}
+	newSet := func(t *testing.T, raw any) jwk.Set {
+		key, err := jwk.Import[jwk.Key](raw)
+		require.NoError(t, err)
+		set := jwk.NewSet()
+		require.NoError(t, set.AddKey(key))
+		return set
+	}
+
+	type testcase struct {
+		alg        jwa.KeyEncryptionAlgorithm
+		encryptKey any
+		decryptKey any
+		fits       []jwa.KeyType
+	}
+	testcases := make([]testcase, 0, 25)
+	for _, alg := range []jwa.KeyEncryptionAlgorithm{jwa.RSA1_5(), jwa.RSA_OAEP(), jwa.RSA_OAEP_256(), jwa.RSA_OAEP_384(), jwa.RSA_OAEP_512()} {
+		testcases = append(testcases, testcase{alg, &rsaKey.PublicKey, rsaKey, []jwa.KeyType{jwa.RSA()}})
+	}
+	for _, alg := range []jwa.KeyEncryptionAlgorithm{jwa.ECDH_ES(), jwa.ECDH_ES_A128KW(), jwa.ECDH_ES_A192KW(), jwa.ECDH_ES_A256KW()} {
+		fits := []jwa.KeyType{jwa.EC(), jwa.OKP()}
+		testcases = append(testcases, testcase{alg, &p256.PublicKey, p256, fits}, testcase{alg, x25519.PublicKey(), x25519, fits})
+	}
+	testcases = append(testcases,
+		testcase{jwa.HPKE_0_KE(), &p256.PublicKey, p256, []jwa.KeyType{jwa.EC()}},
+		testcase{jwa.HPKE_1_KE(), &p384.PublicKey, p384, []jwa.KeyType{jwa.EC()}},
+		testcase{jwa.HPKE_2_KE(), &p521.PublicKey, p521, []jwa.KeyType{jwa.EC()}},
+		testcase{jwa.HPKE_3_KE(), x25519.PublicKey(), x25519, []jwa.KeyType{jwa.OKP()}},
+		testcase{jwa.HPKE_4_KE(), x25519.PublicKey(), x25519, []jwa.KeyType{jwa.OKP()}},
+		testcase{jwa.HPKE_7_KE(), &p256.PublicKey, p256, []jwa.KeyType{jwa.EC()}},
+		testcase{jwa.A128KW(), octets(16), octets(16), []jwa.KeyType{jwa.OctetSeq()}},
+		testcase{jwa.A192KW(), octets(24), octets(24), []jwa.KeyType{jwa.OctetSeq()}},
+		testcase{jwa.A256KW(), octets(32), octets(32), []jwa.KeyType{jwa.OctetSeq()}},
+		testcase{jwa.A128GCMKW(), octets(16), octets(16), []jwa.KeyType{jwa.OctetSeq()}},
+		testcase{jwa.A192GCMKW(), octets(24), octets(24), []jwa.KeyType{jwa.OctetSeq()}},
+		testcase{jwa.A256GCMKW(), octets(32), octets(32), []jwa.KeyType{jwa.OctetSeq()}},
+	)
+
+	covered := make(map[string]struct{})
+	for _, tc := range testcases {
+		covered[tc.alg.String()] = struct{}{}
+		t.Run(fmt.Sprintf("%s with %T", tc.alg, tc.decryptKey), func(t *testing.T) {
+			encrypted, err := jwe.Encrypt([]byte(payload), jwe.WithKey(tc.alg, tc.encryptKey))
+			require.NoError(t, err)
+
+			plaintext, err := jwe.Decrypt(encrypted, jwe.WithKeySet(newSet(t, tc.decryptKey), jwe.WithRequireKid(false), jwe.WithInferAlgorithmFromKey(true)))
+			require.NoError(t, err)
+			require.Equal(t, payload, string(plaintext))
+
+			for kty, raw := range byType {
+				_, err := jwe.Decrypt(encrypted, jwe.WithKeySet(newSet(t, raw), jwe.WithRequireKid(false), jwe.WithInferAlgorithmFromKey(true)))
+				if slices.Contains(tc.fits, kty) {
+					if err != nil {
+						require.NotContains(t, err.Error(), `does not fit its key type`)
+					}
+					continue
+				}
+				require.ErrorIs(t, err, jwe.DecryptError())
+				require.ErrorContains(t, err, fmt.Sprintf(`the algorithm %q from the message header does not fit its key type %q`, tc.alg, kty))
+			}
+		})
+	}
+
+	// Every built-in algorithm is either tested above or never inferred.
+	for _, alg := range []jwa.KeyEncryptionAlgorithm{jwa.DIRECT(), jwa.PBES2_HS256_A128KW(), jwa.PBES2_HS384_A192KW(), jwa.PBES2_HS512_A256KW()} {
+		covered[alg.String()] = struct{}{}
+	}
+	for _, alg := range jwa.KeyEncryptionAlgorithms() {
+		if strings.HasPrefix(alg.String(), "TEST-") {
+			continue // registered by another test
+		}
+		require.Contains(t, covered, alg.String())
 	}
 }

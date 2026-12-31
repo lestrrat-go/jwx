@@ -78,6 +78,8 @@ Manual option functions in `{pkg}/options.go` supplement generated ones.
 | Custom OIDC claims | `openid.RegisterCustomField[T]()` / `openid.RegisterCustomDecoder[T]()` | jwt/openid |
 | Custom signers | `jws.RegisterSigner()` | jws |
 | Custom verifiers | `jws.RegisterVerifier()` | jws |
+| Signature algorithm for a key type | `jws.RegisterAlgorithmForKeyType()` | jws |
+| Key encryption algorithm for a key type | `jwe.RegisterAlgorithmForKeyType()` | jwe |
 
 ### Register\* API convention (v4)
 

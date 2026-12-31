@@ -554,13 +554,13 @@ the actual algorithm.The general stance that we take when verifying JWTs is that
 trust what the values on the JWT (or actually, the JWS message) says, so we don't just use their
 `alg` value. This is why we require that users specify the `alg` field in the `jwt.WithKey` option for single keys.
 
-The presence of `jws.WithInferAlgorithmFromKey(true)` tells the `jws.Verify()` routine to use
-heuristics to deduce the algorithm used. It's a brute-force approach, and does not always provide
-the best performance. But it will try all possible algorithms available for a given key type until
-one of them matches. For example, for an RSA key (either raw key or `jwk.Key`) algorithms such as RS256, RS384, RS512, PS256, PS384, and PS512 are tried.
+With `jws.WithInferAlgorithmFromKey(true)`, `jws.Verify()` may use a key that has no `alg`. The `alg` in the protected
+header is then used only if it fits the key. If the protected header has no `alg`, the algorithms that fit the key are
+tried until one verifies. For an RSA key, these are RS256, RS384, RS512, PS256, PS384, and PS512.
 
-In most cases using this suboption would Just Work. However, this type of "try until something works"
-is not really recommended from a security perspective, and that is why the option is not enabled by default.
+When you enable this option, the message sender chooses the algorithm for a key without `alg` from those that fit the
+key, and you, not the library, are responsible for making sure that is safe for your keys and application. This is why
+the option is not enabled by default. Set `alg` on the key if you can.
 
 ## Parse and Verify a JWT (using arbitrary keys)
 

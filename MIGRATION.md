@@ -469,6 +469,22 @@ jwe.Encrypt(payload, jwe.WithKey(alg, key), jwe.WithLegacyHeaderMerging(true))
 jwe.Encrypt(payload, jwe.WithKey(alg, key))
 ```
 
+Since v4.10.0, `jwe.WithKeySet` skips a key that has no `alg`, as `jws.WithKeySet` does. Set `alg` on the key, or opt in:
+
+```go
+// Before: a key without "alg" uses the algorithm in the message
+jwe.Decrypt(encrypted, jwe.WithKeySet(set))
+
+// After: set "alg" on each key (recommended), or pass the suboption
+jwe.Decrypt(encrypted, jwe.WithKeySet(set, jwe.WithInferAlgorithmFromKey(true)))
+```
+
+"dir" and PBES2 algorithms always need `alg` on the key. "dir" uses your key to encrypt the content itself, even if you meant the key only to wrap other keys. PBES2 treats the key as a password, and the message sets how much hashing work is done.
+
+With `jwe.WithInferAlgorithmFromKey(true)`, a key without `alg` is used only if the message's `alg` fits the key type. Register a custom algorithm with `jwe.RegisterAlgorithmForKeyType`. When you enable this option, the message sender chooses the algorithm for a key without `alg` from those that fit the key type, and you, not the library, are responsible for making sure that is safe for your keys and application.
+
+`jws.WithInferAlgorithmFromKey(true)` is the `jws` counterpart. It differs in three ways: it reads `alg` from the protected header only, while `jwe` reads the recipient's combined headers; if there is no such `alg`, it tries the algorithms that fit the key until one verifies, while `jwe` returns an error; and it also considers the curve of the key, while `jwe` looks at the key type only.
+
 ### Recipe 13: JWT Validation Errors
 
 v3 exposed sentinel validation errors as zero-argument functions (`jwt.TokenExpiredError()`, `jwt.InvalidIssuerError()`, etc.) returning a singleton `error`. v4 promotes them to struct types carrying the values used in the comparison (`Expiration`, `Now`, `Skew`, `IssuedAt`, `NotBefore`, etc.), which means the call-site idiom changes.

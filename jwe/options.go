@@ -205,13 +205,19 @@ func WithKey(alg jwa.KeyAlgorithm, key any, options ...WithKeySuboption) Encrypt
 
 // WithKeySet specifies a JWKS (jwk.Set) to use for decryption. The
 // recipient's combined protected, shared unprotected, and per-recipient
-// `kid` header selects a key from the set. The key's `alg` (or, when the
-// JWK lacks `alg`, the combined header's `alg`) drives decryption.
+// `kid` header selects a key from the set. The key's `alg` drives
+// decryption, and it must match the `alg` in the message.
 //
-// PBES2 algorithms are never taken from the header. To decrypt a
-// `PBES2-*` message with a key set, the JWK must declare that algorithm
-// in `alg`. A key without `alg` is skipped. You can also pass the
-// algorithm and the password to `jwe.WithKey`.
+// A key without `alg` is skipped, as in `jws.WithKeySet`: the owner of the
+// key chooses the algorithm. If you must work with keys that do not have an
+// `alg` field, set `alg` on the key, use `jwe.WithKey`, or use
+// `jwe.WithKeySet(set, jwe.WithInferAlgorithmFromKey(true))`. With that
+// suboption the message sender chooses the algorithm for such a key from those
+// that fit the key type, and you, not the library, are responsible for making
+// sure that is safe for your keys and application.
+//
+// `jws.WithKeySet` has a suboption of the same name. See the documentation for
+// `WithInferAlgorithmFromKey()` for details and for how the two differ.
 //
 // By default WithKeySet requires the JWE to carry a `kid` header that
 // matches a key in the set. Pass `WithRequireKid(false)` to fall back
@@ -225,21 +231,24 @@ func WithKey(alg jwa.KeyAlgorithm, key any, options ...WithKeySuboption) Encrypt
 //   - Shared and per-recipient headers are not authenticated by the content
 //     tag. When a parameter must be authenticated, use WithMessage and
 //     inspect Message.ProtectedHeaders before using the plaintext.
-//   - For untrusted issuers, prefer narrowing the keyset to keys
-//     already typed for the expected algorithm rather than relying
-//     on the header-fallback path.
+//   - For untrusted issuers, declare `alg` on every key instead of using
+//     WithInferAlgorithmFromKey(true).
 func WithKeySet(set jwk.Set, options ...WithKeySetSuboption) DecryptOption {
 	requireKid := true
+	var inferAlgorithm bool
 	for _, opt := range options {
 		switch opt.Ident() {
 		case identRequireKid{}:
 			requireKid = option.MustGet[bool](opt)
+		case identInferAlgorithmFromKey{}:
+			inferAlgorithm = option.MustGet[bool](opt)
 		}
 	}
 
 	return WithKeyProvider(&keySetProvider{
-		set:        set,
-		requireKid: requireKid,
+		set:            set,
+		requireKid:     requireKid,
+		inferAlgorithm: inferAlgorithm,
 	})
 }
 

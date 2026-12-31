@@ -17,6 +17,7 @@ func TestOptionIdent(t *testing.T) {
 	require.Equal(t, "WithContext", identContext{}.String())
 	require.Equal(t, "WithCritValidation", identCritValidation{}.String())
 	require.Equal(t, "WithDecryptedRecipient", identDecryptedRecipient{}.String())
+	require.Equal(t, "WithInferAlgorithmFromKey", identInferAlgorithmFromKey{}.String())
 	require.Equal(t, "WithKey", identKey{}.String())
 	require.Equal(t, "WithKeyProvider", identKeyProvider{}.String())
 	require.Equal(t, "WithKeyUsed", identKeyUsed{}.String())

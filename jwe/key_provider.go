@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/lestrrat-go/jwx/v4/jwa"
@@ -50,7 +51,7 @@ import (
 // is responsible for sending keys into the `sink`.
 //
 // When called, the `KeyProvider` created by `jwe.WithKey()` sends the same key,
-// `jwe.WithKeySet()` sends keys that matches a particular `kid` and `alg`,
+// `jwe.WithKeySet()` sends keys that match a particular `kid` and declare an `alg`,
 // and finally `jwe.WithKeyProvider()` allows you to execute arbitrary
 // logic to provide keys. If you are providing a custom `KeyProvider`,
 // you should execute the necessary checks or retrieval of keys, and
@@ -108,9 +109,89 @@ func (kp *staticKeyProvider) FetchKeys(_ context.Context, sink KeySink, _ Recipi
 	return nil
 }
 
+var muAlgKeyTypes sync.RWMutex
+
+// algKeyTypes maps the name of a key encryption algorithm to the key types it
+// can be used with. WithInferAlgorithmFromKey(true) reads it. "dir" and PBES2
+// are absent because they are never taken from the message.
+var algKeyTypes = make(map[string][]jwa.KeyType)
+
+func init() {
+	for kty, algs := range map[jwa.KeyType][]jwa.KeyEncryptionAlgorithm{
+		jwa.RSA():      {jwa.RSA1_5(), jwa.RSA_OAEP(), jwa.RSA_OAEP_256(), jwa.RSA_OAEP_384(), jwa.RSA_OAEP_512()},
+		jwa.EC():       {jwa.ECDH_ES(), jwa.ECDH_ES_A128KW(), jwa.ECDH_ES_A192KW(), jwa.ECDH_ES_A256KW(), jwa.HPKE_0_KE(), jwa.HPKE_1_KE(), jwa.HPKE_2_KE(), jwa.HPKE_7_KE()},
+		jwa.OKP():      {jwa.ECDH_ES(), jwa.ECDH_ES_A128KW(), jwa.ECDH_ES_A192KW(), jwa.ECDH_ES_A256KW(), jwa.HPKE_3_KE(), jwa.HPKE_4_KE()},
+		jwa.OctetSeq(): {jwa.A128KW(), jwa.A192KW(), jwa.A256KW(), jwa.A128GCMKW(), jwa.A192GCMKW(), jwa.A256GCMKW()},
+	} {
+		for _, alg := range algs {
+			if err := RegisterAlgorithmForKeyType(kty, alg); err != nil {
+				panic(fmt.Sprintf("jwe: failed to register builtin algorithm for key type: %s", err))
+			}
+		}
+	}
+}
+
+// RegisterAlgorithmForKeyType registers an additional algorithm as valid for
+// the given key type. This is used internally to register the builtin
+// algorithms, and can also be called from external modules that provide
+// support for additional algorithms.
+//
+// Registering an algorithm here lets [Decrypt] take it from the message for a
+// key of that type that has no "alg" member, when the caller passes
+// jwe.WithKeySet(set, jwe.WithInferAlgorithmFromKey(true)). It does not affect
+// [WithKey] or keys that declare "alg". "dir" and PBES2 algorithms are never
+// taken from the message, even if they are registered here. "dir" uses the key
+// to encrypt the content itself, even if it was meant only to wrap other keys.
+// PBES2 treats the key as a password, and the message sets how much hashing
+// work is done.
+//
+// Algorithms registered through [jwebb.RegisterMLKEMAlgorithm] and
+// [jwebb.RegisterMLKEMDirectAlgorithm] fit AKP keys without a call to this
+// function, and those registered through [jwebb.RegisterHPKEAlgorithm] fit EC,
+// OKP, and AKP keys. Calling this function for such an algorithm replaces
+// that default with the registered key types.
+//
+// The error return is reserved for future validation. The current
+// implementation always returns nil, but callers — especially extension
+// modules calling this from init() — must check the return value and panic
+// on failure to stay forward-compatible.
+func RegisterAlgorithmForKeyType(kty jwa.KeyType, alg jwa.KeyEncryptionAlgorithm) error {
+	muAlgKeyTypes.Lock()
+	defer muAlgKeyTypes.Unlock()
+	name := alg.String()
+	if !slices.Contains(algKeyTypes[name], kty) {
+		algKeyTypes[name] = append(algKeyTypes[name], kty)
+	}
+	return nil
+}
+
+// algorithmFitsKeyType reports whether alg can be used with keys of type kty.
+// It looks at the key type only. A key on an unsuitable curve or of the wrong
+// size passes here and fails during decryption.
+func algorithmFitsKeyType(alg string, kty jwa.KeyType) bool {
+	muAlgKeyTypes.RLock()
+	ktys, ok := algKeyTypes[alg]
+	fits := slices.Contains(ktys, kty)
+	muAlgKeyTypes.RUnlock()
+	if ok {
+		return fits
+	}
+
+	// Extension modules may register an algorithm family with jwebb only.
+	switch {
+	case jwebb.IsMLKEM(alg) || jwebb.IsMLKEMDirect(alg):
+		return kty == jwa.AKP()
+	case jwebb.IsHPKE(alg):
+		return kty == jwa.EC() || kty == jwa.OKP() || kty == jwa.AKP()
+	default:
+		return false
+	}
+}
+
 type keySetProvider struct {
-	set        jwk.Set
-	requireKid bool
+	set            jwk.Set
+	requireKid     bool
+	inferAlgorithm bool // true if a key without "alg" may use the message's algorithm
 }
 
 func (kp *keySetProvider) selectKey(sink KeySink, key jwk.Key, r Recipient, msg *Message) error {
@@ -136,9 +217,14 @@ func (kp *keySetProvider) selectKey(sink KeySink, key jwk.Key, r Recipient, msg 
 		return nil
 	}
 
+	if !kp.inferAlgorithm {
+		kid, _ := key.KeyID()
+		return fmt.Errorf(`key %q in set has no "alg" field; set "alg" on the JWK to the algorithm you accept, use jwe.WithKey(alg, key), or pass jwe.WithInferAlgorithmFromKey(true) to jwe.WithKeySet`, kid)
+	}
+
 	// Decrypt supplies the resolved header as r.Headers() for key-set
 	// selection, then checks the chosen algorithm again before use. The sender
-	// chooses that value, so PBES2 algorithms are not taken from it.
+	// chooses that value, so "dir" and PBES2 algorithms are not taken from it.
 	for _, hdr := range []Headers{r.Headers(), msg.ProtectedHeaders()} {
 		if hdr == nil {
 			continue
@@ -151,11 +237,19 @@ func (kp *keySetProvider) selectKey(sink KeySink, key jwk.Key, r Recipient, msg 
 		if !ok {
 			continue
 		}
+		if jwebb.IsDirect(kalg.String()) {
+			kid, _ := key.KeyID()
+			return fmt.Errorf(`key %q in set has no "alg" field, and jwe.WithKeySet does not take the algorithm %q from the message header; set "alg" on the JWK to the algorithm you accept, or use jwe.WithKey(alg, key)`, kid, kalg)
+		}
 		if jwebb.IsPBES2(kalg.String()) {
 			// A PBES2 message makes the recipient run PBKDF2 with a
 			// sender-chosen count, so only the JWK may select it.
 			kid, _ := key.KeyID()
 			return fmt.Errorf(`key %q in set has no "alg" field, and jwe.WithKeySet does not take the password-based algorithm %q from the message header; set "alg" on the JWK to the algorithm you accept, or use jwe.WithKey(alg, key)`, kid, kalg)
+		}
+		if !algorithmFitsKeyType(kalg.String(), key.KeyType()) {
+			kid, _ := key.KeyID()
+			return fmt.Errorf(`key %q in set has no "alg" field, and the algorithm %q from the message header does not fit its key type %q; set "alg" on the JWK, use jwe.WithKey(alg, key), or register the algorithm with jwe.RegisterAlgorithmForKeyType`, kid, kalg, key.KeyType())
 		}
 		sink.Key(kalg, key)
 		return nil
