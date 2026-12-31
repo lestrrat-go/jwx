@@ -148,11 +148,20 @@ func TestKeySetProviderInfersRegisteredAlgorithm(t *testing.T) {
 		}
 		return result
 	}
+	forgetKeyTypes := func(t *testing.T, alg jwa.KeyEncryptionAlgorithm) {
+		t.Helper()
+		t.Cleanup(func() {
+			muAlgKeyTypes.Lock()
+			defer muAlgKeyTypes.Unlock()
+			delete(algKeyTypes, alg.String())
+		})
+	}
 	newAlg := func(t *testing.T, name string) jwa.KeyEncryptionAlgorithm {
 		t.Helper()
 		alg := jwa.NewKeyEncryptionAlgorithm(name)
 		require.NoError(t, jwa.RegisterKeyEncryptionAlgorithm(alg))
 		t.Cleanup(func() { jwa.UnregisterKeyEncryptionAlgorithm(alg) })
+		forgetKeyTypes(t, alg)
 		return alg
 	}
 
@@ -187,11 +196,7 @@ func TestKeySetProviderInfersRegisteredAlgorithm(t *testing.T) {
 	t.Run("dir and PBES2 stay excluded when registered", func(t *testing.T) {
 		for _, alg := range []jwa.KeyEncryptionAlgorithm{jwa.DIRECT(), jwa.PBES2_HS256_A128KW()} {
 			require.NoError(t, RegisterAlgorithmForKeyType(jwa.OctetSeq(), alg))
-			t.Cleanup(func() {
-				muAlgKeyTypes.Lock()
-				defer muAlgKeyTypes.Unlock()
-				delete(algKeyTypes, alg.String())
-			})
+			forgetKeyTypes(t, alg)
 			rec := NewRecipient()
 			require.NoError(t, rec.Headers().Set(AlgorithmKey, alg))
 			set := jwk.NewSet()
