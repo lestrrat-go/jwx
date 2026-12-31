@@ -488,25 +488,28 @@ func WithDetachedPayloadReader(v io.Reader) SignVerifyOption {
 	return &signVerifyOption{option.New(identDetachedPayloadReader{}, v)}
 }
 
-// WithInferAlgorithmFromKey specifies whether the JWS signing algorithm name
-// should be inferred by looking at the provided key, in case the JWS
-// message or the key does not have a proper `alg` header.
+// WithInferAlgorithmFromKey specifies whether `jws.WithKeySet` may use a
+// key that has no `alg` field. The default is false, and such a key is
+// skipped.
 //
-// When this option is set to true, a list of algorithm(s) that is compatible
-// with the key type will be enumerated, and _ALL_ of them will be tried
-// against the key/message pair. If any of them succeeds, the verification
-// will be considered successful.
+// When this option is set to true, the algorithms that fit the key are
+// looked up by key type, and by curve where it matters. If the protected
+// header has `alg`, only that algorithm is used, and only if it fits the
+// key. Otherwise the key is not used. If the protected header has no `alg`,
+// the algorithms that fit the key are tried until one verifies. A key that
+// has `alg` is not affected.
 //
-// Compared to providing explicit `alg` from the key this is slower, and
-// verification may fail to verify if somehow our heuristics are wrong
-// or outdated.
+// When you enable this option, the message sender chooses the algorithm for
+// a key without `alg` from those that fit the key, and you, not the
+// library, are responsible for making sure that is safe for your keys and
+// application.
 //
-// Also, automatic detection of signature verification methods are always
-// more vulnerable for potential attack vectors.
+// See also `jwe.WithInferAlgorithmFromKey`, the counterpart for decryption.
 //
 // It is highly recommended that you fix your key to contain a proper `alg`
-// header field instead of resorting to using this option, but sometimes
-// it just needs to happen.
+// field instead of resorting to using this option. Trying several
+// algorithms is slower, and verification fails if the algorithm is not in
+// the list for the key.
 //
 // Fan-out and DoS considerations: when combined with `WithRequireKid(false)`
 // against a large JWKS, verification attempts scale with the number of
