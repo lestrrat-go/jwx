@@ -1759,6 +1759,172 @@ func TestMaxRecipients(t *testing.T) {
 		_, err = jwe.Decrypt(msg, jwe.WithKey(jwa.RSA_OAEP(), privkey), jwe.WithMaxRecipients(10))
 		require.NoError(t, err, `jwe.Decrypt should succeed with per-call limit of 10`)
 	})
+
+	t.Run("limit applies before recipients are decoded", func(t *testing.T) {
+		// The second recipient is malformed. Reporting the limit instead of the
+		// decode error shows that no recipient was decoded.
+		msg := makeMessage(101)
+		var raw map[string]any
+		require.NoError(t, json.Unmarshal(msg, &raw))
+		recipients, ok := raw["recipients"].([]any)
+		require.True(t, ok)
+		recipients[1] = map[string]any{"header": map[string]any{"epk": "not a key"}}
+		over, err := json.Marshal(raw)
+		require.NoError(t, err)
+
+		raw["recipients"] = recipients[:100]
+		within, err := json.Marshal(raw)
+		require.NoError(t, err)
+
+		parsers := map[string]func([]byte) error{
+			"Parse": func(buf []byte) error {
+				_, err := jwe.Parse(buf)
+				return err
+			},
+			"ParseString": func(buf []byte) error {
+				_, err := jwe.ParseString(string(buf))
+				return err
+			},
+			"ParseReader": func(buf []byte) error {
+				_, err := jwe.ParseReader(bytes.NewReader(buf))
+				return err
+			},
+			"Decrypt": func(buf []byte) error {
+				_, err := jwe.Decrypt(buf, jwe.WithKey(jwa.RSA_OAEP(), privkey))
+				return err
+			},
+			"json.Unmarshal": func(buf []byte) error {
+				return json.Unmarshal(buf, jwe.NewMessage())
+			},
+		}
+		for name, parse := range parsers {
+			t.Run(name, func(t *testing.T) {
+				err := parse(over)
+				require.ErrorContains(t, err, `too many recipients in JWE message (101 > 100)`)
+				if name != "json.Unmarshal" {
+					require.ErrorIs(t, err, jwe.ParseError())
+				}
+
+				err = parse(within)
+				require.ErrorContains(t, err, `failed to decode recipient at index 1`)
+			})
+		}
+	})
+
+	t.Run("limit applies before protected header is decoded", func(t *testing.T) {
+		msg := []byte(`{"protected":"!!","iv":"AA","ciphertext":"AA","tag":"AA","recipients":[{}` + strings.Repeat(`,{}`, 100) + `]}`)
+		_, err := jwe.Parse(msg)
+		require.ErrorContains(t, err, `too many recipients in JWE message (101 > 100)`)
+	})
+
+	t.Run("json.Unmarshal follows global limit", func(t *testing.T) {
+		require.NoError(t, json.Unmarshal(makeMessage(100), jwe.NewMessage()))
+
+		defer jwe.Settings(jwe.WithMaxRecipients(100))
+		for _, limit := range []int{101, 0, -1} {
+			jwe.Settings(jwe.WithMaxRecipients(limit))
+			require.NoError(t, json.Unmarshal(makeMessage(101), jwe.NewMessage()), `limit %d should accept 101 recipients`, limit)
+		}
+	})
+
+	t.Run("per-call decrypt limits", func(t *testing.T) {
+		for _, tc := range []struct {
+			recipients int
+			limit      int
+			rejected   bool
+		}{
+			{recipients: 3, limit: 2, rejected: true},
+			{recipients: 2, limit: 2},
+			{recipients: 101, limit: 101},
+			{recipients: 102, limit: 101, rejected: true},
+			{recipients: 101, limit: 0},
+			{recipients: 101, limit: -1},
+		} {
+			t.Run(fmt.Sprintf("%d recipients with limit %d", tc.recipients, tc.limit), func(t *testing.T) {
+				_, err := jwe.Decrypt(makeMessage(tc.recipients), jwe.WithKey(jwa.RSA_OAEP(), privkey), jwe.WithMaxRecipients(tc.limit))
+				if tc.rejected {
+					require.ErrorContains(t, err, fmt.Sprintf(`too many recipients in JWE message (%d > %d)`, tc.recipients, tc.limit))
+					return
+				}
+				require.NoError(t, err)
+			})
+		}
+	})
+
+	t.Run("per-call limit does not stay on WithMessage", func(t *testing.T) {
+		for _, limit := range []int{2, 0} {
+			t.Run(fmt.Sprintf("limit %d", limit), func(t *testing.T) {
+				m := jwe.NewMessage()
+				_, err := jwe.Decrypt(makeMessage(1), jwe.WithKey(jwa.RSA_OAEP(), privkey), jwe.WithMaxRecipients(limit), jwe.WithMessage(m))
+				require.NoError(t, err)
+
+				require.NoError(t, json.Unmarshal(makeMessage(3), m))
+				require.Equal(t, 3, len(m.Recipients()))
+				require.ErrorContains(t, json.Unmarshal(makeMessage(101), m), `too many recipients in JWE message (101 > 100)`)
+			})
+		}
+	})
+
+	t.Run("decoding into a used message replaces its recipients", func(t *testing.T) {
+		var flattened map[string]any
+		require.NoError(t, json.Unmarshal(makeMessage(1), &flattened))
+		delete(flattened, "recipients")
+		flattened["encrypted_key"] = parsed["encrypted_key"]
+		single, err := json.Marshal(flattened)
+		require.NoError(t, err)
+		delete(flattened, "encrypted_key")
+		none, err := json.Marshal(flattened)
+		require.NoError(t, err)
+
+		m := jwe.NewMessage()
+		for _, tc := range []struct {
+			name     string
+			buf      []byte
+			expected int
+		}{
+			{name: "at the limit", buf: makeMessage(100), expected: 100},
+			{name: "at the limit again", buf: makeMessage(100), expected: 100},
+			{name: "fewer recipients", buf: makeMessage(3), expected: 3},
+			{name: "flattened", buf: single, expected: 1},
+			{name: "flattened again", buf: single, expected: 1},
+			{name: "several recipients", buf: makeMessage(2), expected: 2},
+			{name: "no recipients member", buf: none, expected: 1},
+		} {
+			require.NoError(t, json.Unmarshal(tc.buf, m), tc.name)
+			require.Equal(t, tc.expected, len(m.Recipients()), tc.name)
+		}
+	})
+
+	t.Run("flattened message ignores recipients array", func(t *testing.T) {
+		var raw map[string]any
+		require.NoError(t, json.Unmarshal(makeMessage(101), &raw))
+		raw["encrypted_key"] = parsed["encrypted_key"]
+		msg, err := json.Marshal(raw)
+		require.NoError(t, err)
+
+		m, err := jwe.Parse(msg)
+		require.NoError(t, err)
+		require.Len(t, m.Recipients(), 1)
+
+		_, err = jwe.Decrypt(msg, jwe.WithKey(jwa.RSA_OAEP(), privkey))
+		require.NoError(t, err)
+	})
+
+	t.Run("rejected message allocates less than a decoded one", func(t *testing.T) {
+		msg := []byte(`{"protected":"e30","iv":"AA","ciphertext":"AA","tag":"AA","recipients":[{}` + strings.Repeat(`,{}`, 1999) + `]}`)
+		jwe.Settings(jwe.WithMaxRecipients(2))
+		defer jwe.Settings(jwe.WithMaxRecipients(100))
+		capped := testing.AllocsPerRun(3, func() { _, _ = jwe.Parse(msg) })
+		jwe.Settings(jwe.WithMaxRecipients(0))
+		uncapped := testing.AllocsPerRun(3, func() { _, _ = jwe.Parse(msg) })
+		t.Logf("jwe.Parse allocations: capped=%.0f uncapped=%.0f", capped, uncapped)
+		require.Less(t, capped, uncapped/2)
+
+		capped = testing.AllocsPerRun(3, func() {
+			_, _ = jwe.Decrypt(msg, jwe.WithKey(jwa.RSA_OAEP(), privkey), jwe.WithMaxRecipients(2))
+		})
+		require.Less(t, capped, uncapped/2)
+	})
 }
 
 // TestDecryptIgnoresUnprotectedHeader pins PR #1770 — per RFC 7516 §5.3
