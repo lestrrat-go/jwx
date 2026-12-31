@@ -4,6 +4,16 @@ Changes
 v3 has many incompatibilities with v2. To see the full list of differences between
 v2 and v3, please read the Changes-v3.md file (https://github.com/lestrrat-go/jwx/blob/develop/v3/Changes-v3.md)
 
+v3.6.3 UNRELEASED
+  * [jwe] `jwe.Parse` and `jwe.Decrypt` now apply `jwe.WithMaxRecipients` before
+    they decode the recipients of a JSON message. A message that is over the
+    limit and also has a malformed protected header or recipient now returns
+    the "too many recipients" error.
+  * [jwe] `json.Unmarshal` into a `jwe.Message` now returns an error when the
+    message has more recipients than the global limit, which is 100 by default.
+    Use `jwe.Settings(jwe.WithMaxRecipients(n))` to change it. Zero or a
+    negative value removes the limit.
+
 v3.6.2 31 Dec 2026
   * [jwe] `jwe.Decrypt` with `jwe.WithKeySet` now uses a PBES2 algorithm only
     when the JWK declares it in "alg". A PBES2 message no longer decrypts with

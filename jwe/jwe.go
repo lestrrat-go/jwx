@@ -1050,6 +1050,8 @@ func freeMessage(msg *Message) *Message {
 	msg.tag = nil
 	msg.rawProtectedHeaders = nil
 	msg.storeProtectedHeaders = false
+	msg.maxRecipients = 0
+	msg.hasMaxRecipients = false
 	return msg
 }
 
@@ -1351,17 +1353,13 @@ func parseJSONOrCompact(buf []byte, storeProtectedHeaders bool, maxR int) (*Mess
 	var msg *Message
 	var err error
 	if buf[0] == tokens.OpenCurlyBracket {
-		msg, err = parseJSON(buf, storeProtectedHeaders)
+		msg, err = parseJSON(buf, storeProtectedHeaders, maxR)
 	} else {
 		msg, err = parseCompact(buf, storeProtectedHeaders)
 	}
 
 	if err != nil {
 		return nil, makeParseError(`jwe.Parse`, `%w`, err)
-	}
-
-	if maxR > 0 && len(msg.recipients) > maxR {
-		return nil, makeParseError(`jwe.Parse`, `too many recipients in JWE message (%d > %d)`, len(msg.recipients), maxR)
 	}
 
 	return msg, nil
@@ -1393,12 +1391,17 @@ func ParseReader(src io.Reader, _ ...ParseOption) (*Message, error) {
 	return msg, nil
 }
 
-func parseJSON(buf []byte, storeProtectedHeaders bool) (*Message, error) {
+func parseJSON(buf []byte, storeProtectedHeaders bool, maxR int) (*Message, error) {
 	m := NewMessage()
 	m.storeProtectedHeaders = storeProtectedHeaders
+	m.maxRecipients = maxR
+	m.hasMaxRecipients = true
 	if err := json.Unmarshal(buf, &m); err != nil {
 		return nil, fmt.Errorf(`failed to parse JSON: %w`, err)
 	}
+	// The limit belongs to this call. Callers may decode into m again.
+	m.maxRecipients = 0
+	m.hasMaxRecipients = false
 	return m, nil
 }
 
