@@ -211,9 +211,13 @@ func WithKey(alg jwa.KeyAlgorithm, key any, options ...WithKeySuboption) Encrypt
 // A key without `alg` is skipped, as in `jws.WithKeySet`: the owner of the
 // key chooses the algorithm. If you must work with keys that do not have an
 // `alg` field, set `alg` on the key, use `jwe.WithKey`, or use
-// `jwe.WithKeySet(set, jwe.WithInferAlgorithmFromKey(true))`.
+// `jwe.WithKeySet(set, jwe.WithInferAlgorithmFromKey(true))`. With that
+// suboption the message sender chooses the algorithm for such a key, and you
+// are responsible for making sure that is safe for your keys and application.
 //
-// See the documentation for `WithInferAlgorithmFromKey()` for more details.
+// `jws.WithKeySet` has a suboption of the same name, but it finds the
+// algorithm from the key type. See the documentation for
+// `WithInferAlgorithmFromKey()` for the difference.
 //
 // By default WithKeySet requires the JWE to carry a `kid` header that
 // matches a key in the set. Pass `WithRequireKid(false)` to fall back

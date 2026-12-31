@@ -394,6 +394,17 @@ func WithDecryptedRecipient(v *Recipient) DecryptOption {
 // even with this option. To use them with a key set, the key must declare
 // the algorithm in `alg`.
 //
+// When you enable this option, the message sender chooses the algorithm for
+// a key without `alg`, and you, not the library, are responsible for making
+// sure that is safe for your keys and application.
+//
+// This option is the counterpart of `jws.WithInferAlgorithmFromKey`, and
+// both are false by default. They differ in how they find the algorithm.
+// The `jws` option lists the algorithms that fit the key type. It uses the
+// message's `alg` only if it is in that list, and tries the whole list if
+// the message has no `alg`. This option takes `alg` from the message
+// without such a list, and returns an error if the message has no `alg`.
+//
 // It is highly recommended that you fix your key to contain a proper `alg`
 // field instead of resorting to using this option.
 func WithInferAlgorithmFromKey(v bool) WithKeySetSuboption {

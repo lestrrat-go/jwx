@@ -12,7 +12,18 @@ v4.10.0 UNRELEASED
   * [jwe] Added `jwe.WithInferAlgorithmFromKey(true)`, a suboption of
     `jwe.WithKeySet`. It uses a key without "alg" with the algorithm in the
     message. "dir" and PBES2 algorithms are never taken from the message, so
-    a key for them must declare "alg".
+    a key for them must declare "alg". When you enable this option, the
+    message sender chooses the algorithm for a key without "alg", and you, not
+    the library, are responsible for making sure that is safe for your keys
+    and application.
+
+  Note: this behavior matches `jws`. `jws.WithKeySet` also skips a key that
+  has no "alg", and `jws.WithInferAlgorithmFromKey(true)` is its opt-in. The
+  two opt-ins differ in how they find the algorithm. The `jws` option lists
+  the algorithms that fit the key type. It uses the message's "alg" only if
+  it is in that list, and tries the whole list if the message has no "alg".
+  The `jwe` option takes "alg" from the message without such a list, never
+  takes "dir" or PBES2, and returns an error if the message has no "alg".
 
 v4.9.1 31 December 2026
   * [jwe] `jwe.Decrypt` with `jwe.WithKeySet` now uses a PBES2 algorithm only

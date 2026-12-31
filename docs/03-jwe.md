@@ -413,6 +413,18 @@ If a JWK has no `alg`, do one of the following:
 jwe.Decrypt(encrypted, jwe.WithKeySet(set, jwe.WithInferAlgorithmFromKey(true)))
 ```
 
+When you enable `jwe.WithInferAlgorithmFromKey(true)`, the message sender chooses the algorithm for a key without `alg`,
+and you, not the library, are responsible for making sure that is safe for your keys and application.
+
+This behavior matches `jws`: `jws.WithKeySet` also skips a key that has no `alg`, and
+`jws.WithInferAlgorithmFromKey(true)` is its opt-in. The two opt-ins differ in how they find the algorithm:
+
+| | `jws.WithInferAlgorithmFromKey(true)` | `jwe.WithInferAlgorithmFromKey(true)` |
+|---|---|---|
+| Source of the algorithm | The algorithms that fit the key type | The `alg` in the message |
+| Message has `alg` | Used only if it fits the key type | Used, except `dir` and PBES2 |
+| Message has no `alg` | Every algorithm that fits the key type is tried | Decryption returns an error |
+
 For each recipient, `jwe.Decrypt` reads the protected, shared unprotected, and recipient headers as one set of
 parameters. The same name cannot occur in more than one of those objects, even when the values match. A successful
 decryption does not authenticate the shared or recipient headers. Inspect `Message.ProtectedHeaders()` when a

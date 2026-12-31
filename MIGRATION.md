@@ -481,6 +481,10 @@ jwe.Decrypt(encrypted, jwe.WithKeySet(set, jwe.WithInferAlgorithmFromKey(true)))
 
 "dir" and PBES2 algorithms always need `alg` on the key.
 
+When you enable `jwe.WithInferAlgorithmFromKey(true)`, the message sender chooses the algorithm for a key without `alg`, and you, not the library, are responsible for making sure that is safe for your keys and application.
+
+`jws.WithInferAlgorithmFromKey(true)` is the `jws` counterpart, but it works differently. It lists the algorithms that fit the key type, uses the message's `alg` only if it is in that list, and tries the whole list if the message has no `alg`. The `jwe` option takes `alg` from the message without such a list, and returns an error if the message has no `alg`.
+
 ### Recipe 13: JWT Validation Errors
 
 v3 exposed sentinel validation errors as zero-argument functions (`jwt.TokenExpiredError()`, `jwt.InvalidIssuerError()`, etc.) returning a singleton `error`. v4 promotes them to struct types carrying the values used in the comparison (`Expiration`, `Now`, `Skew`, `IssuedAt`, `NotBefore`, etc.), which means the call-site idiom changes.
