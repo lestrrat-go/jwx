@@ -386,24 +386,31 @@ func WithDecryptedRecipient(v *Recipient) DecryptOption {
 // skipped.
 //
 // When this option is set to true, a key without `alg` is used with the
-// `alg` in the recipient's combined message headers. Decryption fails if
-// the key cannot be used with that algorithm. A key that has `alg` is not
-// affected.
+// `alg` in the recipient's combined message headers, but only if that
+// algorithm fits the key type. Otherwise the key is skipped. A key that
+// has `alg` is not affected. Use `jwe.RegisterAlgorithmForKeyType` to add
+// a custom algorithm to the list for a key type.
 //
 // The algorithms `dir` and `PBES2-*` are never taken from the message,
 // even with this option. To use them with a key set, the key must declare
-// the algorithm in `alg`.
+// the algorithm in `alg`. `dir` uses your key to encrypt the content
+// itself, even if you meant the key only to wrap other keys. PBES2 treats
+// the key as a password, and the message sets how much hashing work is
+// done.
 //
 // When you enable this option, the message sender chooses the algorithm for
-// a key without `alg`, and you, not the library, are responsible for making
-// sure that is safe for your keys and application.
+// a key without `alg` from those that fit the key type, and you, not the
+// library, are responsible for making sure that is safe for your keys and
+// application.
 //
 // This option is the counterpart of `jws.WithInferAlgorithmFromKey`, and
-// both are false by default. They differ in how they find the algorithm.
-// The `jws` option lists the algorithms that fit the key type. It uses the
-// message's `alg` only if it is in that list, and tries the whole list if
-// the message has no `alg`. This option takes `alg` from the message
-// without such a list, and returns an error if the message has no `alg`.
+// both are false by default. Both use the `alg` in the message only if it
+// fits the key. They differ in three ways. The `jws` option reads `alg`
+// from the protected header only, while this option reads it from the
+// combined headers. If there is no such `alg`, the `jws` option tries the
+// algorithms that fit the key until one verifies, while decryption returns
+// an error. The `jws` option also considers the curve of the key, while
+// this option looks at the key type only.
 //
 // It is highly recommended that you fix your key to contain a proper `alg`
 // field instead of resorting to using this option.

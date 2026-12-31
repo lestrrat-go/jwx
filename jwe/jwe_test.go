@@ -15,6 +15,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -2811,5 +2812,99 @@ func TestDecryptKeySetKeyWithoutAlgorithm(t *testing.T) {
 				})
 			}
 		})
+	}
+}
+
+// TestDecryptKeySetInferredAlgorithmFitsKeyType pins that
+// jwe.WithInferAlgorithmFromKey(true) uses the message's "alg" only if it fits
+// the type of the key.
+func TestDecryptKeySetInferredAlgorithmFitsKeyType(t *testing.T) {
+	const payload = `lorem ipsum dolor sit amet`
+
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	p256, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	p384, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	require.NoError(t, err)
+	p521, err := ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
+	require.NoError(t, err)
+	x25519, err := ecdh.X25519().GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	octets := func(n int) []byte { return bytes.Repeat([]byte{42}, n) }
+
+	// One key of each type, to check that the other types are skipped.
+	byType := map[jwa.KeyType]any{jwa.RSA(): rsaKey, jwa.EC(): p256, jwa.OKP(): x25519, jwa.OctetSeq(): octets(32)}
+	newSet := func(t *testing.T, raw any) jwk.Set {
+		key, err := jwk.Import[jwk.Key](raw)
+		require.NoError(t, err)
+		set := jwk.NewSet()
+		require.NoError(t, set.AddKey(key))
+		return set
+	}
+
+	type testcase struct {
+		alg        jwa.KeyEncryptionAlgorithm
+		encryptKey any
+		decryptKey any
+		fits       []jwa.KeyType
+	}
+	var testcases []testcase
+	for _, alg := range []jwa.KeyEncryptionAlgorithm{jwa.RSA1_5(), jwa.RSA_OAEP(), jwa.RSA_OAEP_256(), jwa.RSA_OAEP_384(), jwa.RSA_OAEP_512()} {
+		testcases = append(testcases, testcase{alg, &rsaKey.PublicKey, rsaKey, []jwa.KeyType{jwa.RSA()}})
+	}
+	for _, alg := range []jwa.KeyEncryptionAlgorithm{jwa.ECDH_ES(), jwa.ECDH_ES_A128KW(), jwa.ECDH_ES_A192KW(), jwa.ECDH_ES_A256KW()} {
+		fits := []jwa.KeyType{jwa.EC(), jwa.OKP()}
+		testcases = append(testcases, testcase{alg, &p256.PublicKey, p256, fits}, testcase{alg, x25519.PublicKey(), x25519, fits})
+	}
+	testcases = append(testcases,
+		testcase{jwa.HPKE_0_KE(), &p256.PublicKey, p256, []jwa.KeyType{jwa.EC()}},
+		testcase{jwa.HPKE_1_KE(), &p384.PublicKey, p384, []jwa.KeyType{jwa.EC()}},
+		testcase{jwa.HPKE_2_KE(), &p521.PublicKey, p521, []jwa.KeyType{jwa.EC()}},
+		testcase{jwa.HPKE_3_KE(), x25519.PublicKey(), x25519, []jwa.KeyType{jwa.OKP()}},
+		testcase{jwa.HPKE_4_KE(), x25519.PublicKey(), x25519, []jwa.KeyType{jwa.OKP()}},
+		testcase{jwa.HPKE_7_KE(), &p256.PublicKey, p256, []jwa.KeyType{jwa.EC()}},
+		testcase{jwa.A128KW(), octets(16), octets(16), []jwa.KeyType{jwa.OctetSeq()}},
+		testcase{jwa.A192KW(), octets(24), octets(24), []jwa.KeyType{jwa.OctetSeq()}},
+		testcase{jwa.A256KW(), octets(32), octets(32), []jwa.KeyType{jwa.OctetSeq()}},
+		testcase{jwa.A128GCMKW(), octets(16), octets(16), []jwa.KeyType{jwa.OctetSeq()}},
+		testcase{jwa.A192GCMKW(), octets(24), octets(24), []jwa.KeyType{jwa.OctetSeq()}},
+		testcase{jwa.A256GCMKW(), octets(32), octets(32), []jwa.KeyType{jwa.OctetSeq()}},
+	)
+
+	covered := make(map[string]struct{})
+	for _, tc := range testcases {
+		covered[tc.alg.String()] = struct{}{}
+		t.Run(fmt.Sprintf("%s with %T", tc.alg, tc.decryptKey), func(t *testing.T) {
+			encrypted, err := jwe.Encrypt([]byte(payload), jwe.WithKey(tc.alg, tc.encryptKey))
+			require.NoError(t, err)
+
+			plaintext, err := jwe.Decrypt(encrypted, jwe.WithKeySet(newSet(t, tc.decryptKey), jwe.WithRequireKid(false), jwe.WithInferAlgorithmFromKey(true)))
+			require.NoError(t, err)
+			require.Equal(t, payload, string(plaintext))
+
+			for kty, raw := range byType {
+				_, err := jwe.Decrypt(encrypted, jwe.WithKeySet(newSet(t, raw), jwe.WithRequireKid(false), jwe.WithInferAlgorithmFromKey(true)))
+				if slices.Contains(tc.fits, kty) {
+					if err != nil {
+						require.NotContains(t, err.Error(), `does not fit its key type`)
+					}
+					continue
+				}
+				require.ErrorIs(t, err, jwe.DecryptError())
+				require.ErrorContains(t, err, fmt.Sprintf(`the algorithm %q from the message header does not fit its key type %q`, tc.alg, kty))
+			}
+		})
+	}
+
+	// Every built-in algorithm is either tested above or never inferred.
+	for _, alg := range []jwa.KeyEncryptionAlgorithm{jwa.DIRECT(), jwa.PBES2_HS256_A128KW(), jwa.PBES2_HS384_A192KW(), jwa.PBES2_HS512_A256KW()} {
+		covered[alg.String()] = struct{}{}
+	}
+	for _, alg := range jwa.KeyEncryptionAlgorithms() {
+		if strings.HasPrefix(alg.String(), "TEST-") {
+			continue // registered by another test
+		}
+		require.Contains(t, covered, alg.String())
 	}
 }

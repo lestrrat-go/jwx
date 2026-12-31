@@ -479,11 +479,11 @@ jwe.Decrypt(encrypted, jwe.WithKeySet(set))
 jwe.Decrypt(encrypted, jwe.WithKeySet(set, jwe.WithInferAlgorithmFromKey(true)))
 ```
 
-"dir" and PBES2 algorithms always need `alg` on the key.
+"dir" and PBES2 algorithms always need `alg` on the key. "dir" uses your key to encrypt the content itself, even if you meant the key only to wrap other keys. PBES2 treats the key as a password, and the message sets how much hashing work is done.
 
-When you enable `jwe.WithInferAlgorithmFromKey(true)`, the message sender chooses the algorithm for a key without `alg`, and you, not the library, are responsible for making sure that is safe for your keys and application.
+With `jwe.WithInferAlgorithmFromKey(true)`, a key without `alg` is used only if the message's `alg` fits the key type. Register a custom algorithm with `jwe.RegisterAlgorithmForKeyType`. When you enable this option, the message sender chooses the algorithm for a key without `alg` from those that fit the key type, and you, not the library, are responsible for making sure that is safe for your keys and application.
 
-`jws.WithInferAlgorithmFromKey(true)` is the `jws` counterpart, but it works differently. It lists the algorithms that fit the key type, uses the message's `alg` only if it is in that list, and tries the whole list if the message has no `alg`. The `jwe` option takes `alg` from the message without such a list, and returns an error if the message has no `alg`.
+`jws.WithInferAlgorithmFromKey(true)` is the `jws` counterpart. It differs in three ways: it reads `alg` from the protected header only, while `jwe` reads the recipient's combined headers; if there is no such `alg`, it tries the algorithms that fit the key until one verifies, while `jwe` returns an error; and it also considers the curve of the key, while `jwe` looks at the key type only.
 
 ### Recipe 13: JWT Validation Errors
 

@@ -11,19 +11,28 @@ v4.10.0 UNRELEASED
     "alg" on the JWK, use `jwe.WithKey`, or pass the option below.
   * [jwe] Added `jwe.WithInferAlgorithmFromKey(true)`, a suboption of
     `jwe.WithKeySet`. It uses a key without "alg" with the algorithm in the
-    message. "dir" and PBES2 algorithms are never taken from the message, so
-    a key for them must declare "alg". When you enable this option, the
-    message sender chooses the algorithm for a key without "alg", and you, not
-    the library, are responsible for making sure that is safe for your keys
-    and application.
+    message, if that algorithm fits the key type. "dir" and PBES2 algorithms
+    are never taken from the message, so a key for them must declare "alg".
+    "dir" uses your key to encrypt the content itself, even if you meant the
+    key only to wrap other keys. PBES2 treats the key as a password, and the
+    message sets how much hashing work is done.
+    When you enable this option, the message sender chooses the algorithm for
+    a key without "alg" from those that fit the key type, and you, not the
+    library, are responsible for making sure that is safe for your keys and
+    application.
+  * [jwe] Added `jwe.RegisterAlgorithmForKeyType`, which adds a custom key
+    encryption algorithm to those that fit a key type.
 
   Note: this behavior matches `jws`. `jws.WithKeySet` also skips a key that
-  has no "alg", and `jws.WithInferAlgorithmFromKey(true)` is its opt-in. The
-  two opt-ins differ in how they find the algorithm. The `jws` option lists
-  the algorithms that fit the key type. It uses the message's "alg" only if
-  it is in that list, and tries the whole list if the message has no "alg".
-  The `jwe` option takes "alg" from the message without such a list, never
-  takes "dir" or PBES2, and returns an error if the message has no "alg".
+  has no "alg", and `jws.WithInferAlgorithmFromKey(true)` is its opt-in. Both
+  opt-ins use the message's "alg" only if it fits the key. They differ in
+  three ways:
+    - `jws` reads "alg" from the protected header only. `jwe` reads it from
+      the recipient's combined headers.
+    - If there is no such "alg", `jws` tries the algorithms that fit the key
+      until one verifies. `jwe` returns an error.
+    - `jws` also considers the curve of the key. `jwe` looks at the key type
+      only, and never takes "dir" or PBES2.
 
 v4.9.1 31 December 2026
   * [jwe] `jwe.Decrypt` with `jwe.WithKeySet` now uses a PBES2 algorithm only

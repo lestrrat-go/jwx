@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/lestrrat-go/jwx/v4/jwa"
+	"github.com/lestrrat-go/jwx/v4/jwe/jwebb"
 	"github.com/lestrrat-go/jwx/v4/jwk"
 	"github.com/stretchr/testify/require"
 )
@@ -105,5 +106,100 @@ func TestKeySetProviderSkipsUnsupportedKey(t *testing.T) {
 		require.Error(t, err, `FetchKeys must fail when the only key is a placeholder`)
 		require.ErrorIs(t, err, placeholder.Reason(), `error should wrap the placeholder's unsupported reason`)
 		require.Empty(t, sink.keys, `no key may reach the sink`)
+	})
+}
+
+// TestKeySetProviderInfersRegisteredAlgorithm covers algorithms that jwx does
+// not implement itself. It inspects the sink because decryption would need the
+// extension module.
+func TestKeySetProviderInfersRegisteredAlgorithm(t *testing.T) {
+	rawRSA, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	rsaKey, err := jwk.Import[jwk.Key](rawRSA)
+	require.NoError(t, err)
+	keys := map[jwa.KeyType]jwk.Key{jwa.RSA(): rsaKey}
+	for _, src := range []string{
+		`{"kty":"EC","crv":"P-256","x":"f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU","y":"x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0"}`,
+		`{"kty":"OKP","crv":"X25519","x":"hSDwCYkwp1R0i33ctD73Wg2_Og0mOBr066SpjqqbTmo"}`,
+		`{"kty":"oct","k":"AAECAwQFBgcICQoLDA0ODw"}`,
+	} {
+		key, err := jwk.ParseKey([]byte(src))
+		require.NoError(t, err)
+		keys[key.KeyType()] = key
+	}
+
+	inferred := func(t *testing.T, alg jwa.KeyEncryptionAlgorithm) []jwa.KeyType {
+		t.Helper()
+		rec := NewRecipient()
+		require.NoError(t, rec.Headers().Set(AlgorithmKey, alg))
+		var result []jwa.KeyType
+		for kty, key := range keys {
+			set := jwk.NewSet()
+			require.NoError(t, set.AddKey(key))
+			sink := &recordingKeySink{}
+			kp := &keySetProvider{set: set, inferAlgorithm: true}
+			if err := kp.FetchKeys(t.Context(), sink, rec, NewMessage()); err != nil {
+				require.ErrorContains(t, err, `jwe.RegisterAlgorithmForKeyType`)
+				require.Empty(t, sink.keys)
+				continue
+			}
+			require.Len(t, sink.keys, 1)
+			result = append(result, kty)
+		}
+		return result
+	}
+	newAlg := func(t *testing.T, name string) jwa.KeyEncryptionAlgorithm {
+		t.Helper()
+		alg := jwa.NewKeyEncryptionAlgorithm(name)
+		require.NoError(t, jwa.RegisterKeyEncryptionAlgorithm(alg))
+		t.Cleanup(func() { jwa.UnregisterKeyEncryptionAlgorithm(alg) })
+		return alg
+	}
+
+	t.Run("custom algorithm", func(t *testing.T) {
+		alg := newAlg(t, "TEST-CUSTOM")
+		require.Empty(t, inferred(t, alg), `an algorithm without a key type should not be inferred`)
+		require.NoError(t, RegisterAlgorithmForKeyType(jwa.OctetSeq(), alg))
+		require.ElementsMatch(t, []jwa.KeyType{jwa.OctetSeq()}, inferred(t, alg))
+		require.NoError(t, RegisterAlgorithmForKeyType(jwa.RSA(), alg))
+		require.ElementsMatch(t, []jwa.KeyType{jwa.OctetSeq(), jwa.RSA()}, inferred(t, alg))
+	})
+
+	t.Run("HPKE family", func(t *testing.T) {
+		alg := newAlg(t, "TEST-HPKE")
+		require.NoError(t, jwebb.RegisterHPKEAlgorithm(alg.String()))
+		require.ElementsMatch(t, []jwa.KeyType{jwa.EC(), jwa.OKP()}, inferred(t, alg))
+		require.True(t, algorithmFitsKeyType(alg.String(), jwa.AKP()))
+		require.NoError(t, RegisterAlgorithmForKeyType(jwa.OKP(), alg))
+		require.ElementsMatch(t, []jwa.KeyType{jwa.OKP()}, inferred(t, alg))
+	})
+
+	t.Run("ML-KEM family", func(t *testing.T) {
+		wrap, direct := newAlg(t, "TEST-MLKEM+KW"), newAlg(t, "TEST-MLKEM")
+		require.NoError(t, jwebb.RegisterMLKEMAlgorithm(wrap.String()))
+		require.NoError(t, jwebb.RegisterMLKEMDirectAlgorithm(direct.String()))
+		for _, alg := range []jwa.KeyEncryptionAlgorithm{wrap, direct} {
+			require.Empty(t, inferred(t, alg))
+			require.True(t, algorithmFitsKeyType(alg.String(), jwa.AKP()))
+		}
+	})
+
+	t.Run("dir and PBES2 stay excluded when registered", func(t *testing.T) {
+		for _, alg := range []jwa.KeyEncryptionAlgorithm{jwa.DIRECT(), jwa.PBES2_HS256_A128KW()} {
+			require.NoError(t, RegisterAlgorithmForKeyType(jwa.OctetSeq(), alg))
+			t.Cleanup(func() {
+				muAlgKeyTypes.Lock()
+				defer muAlgKeyTypes.Unlock()
+				delete(algKeyTypes, alg.String())
+			})
+			rec := NewRecipient()
+			require.NoError(t, rec.Headers().Set(AlgorithmKey, alg))
+			set := jwk.NewSet()
+			require.NoError(t, set.AddKey(keys[jwa.OctetSeq()]))
+			sink := &recordingKeySink{}
+			kp := &keySetProvider{set: set, inferAlgorithm: true}
+			require.ErrorContains(t, kp.FetchKeys(t.Context(), sink, rec, NewMessage()), `from the message header`)
+			require.Empty(t, sink.keys)
+		}
 	})
 }
