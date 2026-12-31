@@ -62,8 +62,10 @@ jwe.Decrypt(buf, jwe.WithKey(alg, key),
 ### JWE: number of recipients
 
 A JSON-serialized JWE with many recipients multiplies per-recipient
-key-unwrap work. `jwe.Decrypt` rejects messages with more than
-`jwe.WithMaxRecipients` entries (default **100**).
+key-unwrap work. `jwe.Parse` and `jwe.Decrypt` reject messages with more
+than `jwe.WithMaxRecipients` entries (default **100**), before they
+decode any recipient. Decoding JSON into a `jwe.Message` applies the
+value set through `jwe.Settings`.
 
 ### JWE: PBES2 iteration count
 
