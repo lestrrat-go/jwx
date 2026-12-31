@@ -2849,7 +2849,7 @@ func TestDecryptKeySetInferredAlgorithmFitsKeyType(t *testing.T) {
 		decryptKey any
 		fits       []jwa.KeyType
 	}
-	var testcases []testcase
+	testcases := make([]testcase, 0, 25)
 	for _, alg := range []jwa.KeyEncryptionAlgorithm{jwa.RSA1_5(), jwa.RSA_OAEP(), jwa.RSA_OAEP_256(), jwa.RSA_OAEP_384(), jwa.RSA_OAEP_512()} {
 		testcases = append(testcases, testcase{alg, &rsaKey.PublicKey, rsaKey, []jwa.KeyType{jwa.RSA()}})
 	}
