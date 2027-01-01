@@ -93,6 +93,10 @@ make fuzz-json         # FuzzFieldProbe (internal/json header probe)
 FUZZTIME=5m make fuzz  # Override fuzz duration
 ```
 
+`FuzzBirthdateClaimAccept` in `jwt/openid/openid_test.go` checks the
+`birthdate` parser against a regexp. It is not wired into `make fuzz`; run
+`go test ./jwt/openid/ -run "^$" -fuzz FuzzBirthdateClaimAccept`.
+
 `jws/mldsa_fuzz_test.go` adds `FuzzMLDSASignAndVerify` and
 `FuzzMLDSAJWKRoundTrip`. Neither is wired into `make fuzz-jws`, because both are
 `//go:build go1.27` and naming a missing target would break `make fuzz` on Go
