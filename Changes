@@ -4,6 +4,11 @@ Changes
 v4 has many incompatibilities with v3. To see the full list of differences between
 v3 and v4, please read the [Changes-v4.md file](./Changes-v4.md). Coding Agents should read [MIGRATION-v4.md](./MIGRATION-v4.md)
 
+v4.11.0 UNRELEASED
+  * [jwt][openid] The "birthdate" claim now accepts a year-only "YYYY" value,
+    as OpenID Connect allows, and encodes it back as "YYYY". `Month()` and
+    `Day()` return 0 for such a value.
+
 v4.10.0 31 December 2026
   * [jwe] BREAKING: `jwe.WithKeySet` now skips a key that has no "alg". A set
     whose keys omit "alg" no longer decrypts by default. This matches
