@@ -622,6 +622,15 @@ func TestBirthdateClaim(t *testing.T) {
 				Day:    1,
 			},
 			{
+				// Year-only form allowed by the OIDC spec.
+				Source: `"1990"`,
+				Year:   1990,
+			},
+			{
+				Source: `"0000"`,
+				Year:   0,
+			},
+			{
 				Source: `"0001-00-01"`,
 				Error:  true,
 			},
