@@ -4,7 +4,7 @@
 
 ### Echo
 
-Consider using [github.com/lestrrat-go/echo-middleware-jwx](github.com/lestrrat-go/echo-middleware-jwx), although as of this writing it has not been widely tested.
+Consider using [github.com/lestrrat-go/echo-middleware-jwx](https://github.com/lestrrat-go/echo-middleware-jwx), although as of this writing it has not been widely tested.
 
 ## I get a "no Go files in ..." error
 
