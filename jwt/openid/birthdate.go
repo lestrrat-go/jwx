@@ -95,21 +95,32 @@ func parseDigits(s string) (int, bool) {
 // Accept accepts a value read from JSON, and converts it to a BirthdateClaim.
 // This method DOES NOT verify the correctness of a date.
 // Consumers should check for validity of dates such as Apr 31 et al
+//
+// A nil *BirthdateClaim is an error.
 func (b *BirthdateClaim) Accept(v any) error {
+	// v may be b itself, so read its fields before b is cleared.
+	var src BirthdateClaim
+	if claim, ok := v.(*BirthdateClaim); ok && claim != nil {
+		src = *claim
+	}
+
 	b.year = nil
 	b.month = nil
 	b.day = nil
 	switch v := v.(type) {
 	case *BirthdateClaim:
-		if ptr := v.year; ptr != nil {
+		if v == nil {
+			return fmt.Errorf(`invalid nil *BirthdateClaim for birthdate`)
+		}
+		if ptr := src.year; ptr != nil {
 			year := *ptr
 			b.year = &year
 		}
-		if ptr := v.month; ptr != nil {
+		if ptr := src.month; ptr != nil {
 			month := *ptr
 			b.month = &month
 		}
-		if ptr := v.day; ptr != nil {
+		if ptr := src.day; ptr != nil {
 			day := *ptr
 			b.day = &day
 		}

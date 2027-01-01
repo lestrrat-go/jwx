@@ -8,6 +8,10 @@ v3.6.4 UNRELEASED
   * [jwt][openid] The "birthdate" claim now accepts a year-only "YYYY" value,
     as OpenID Connect allows, and encodes it back as "YYYY". `Month()` and
     `Day()` return 0 for such a value.
+  * [jwt][openid] Passing a nil `*BirthdateClaim` to `Set("birthdate", ...)` or
+    `BirthdateClaim.Accept` now returns an error.
+  * [jwt][openid] `BirthdateClaim.Accept` now leaves the value unchanged when
+    given the value itself.
 
 v3.6.3 31 Dec 2026
   * [jwe] `jwe.Parse` and `jwe.Decrypt` now apply `jwe.WithMaxRecipients` before
