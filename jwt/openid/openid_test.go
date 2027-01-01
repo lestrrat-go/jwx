@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
+	"regexp"
 	"strconv"
 	"testing"
 	"time"
@@ -607,8 +608,87 @@ func TestOpenIDClaims(t *testing.T) {
 	})
 }
 
+// birthdateReferenceRx states which strings BirthdateClaim.Accept takes.
+var birthdateReferenceRx = regexp.MustCompile(`^(\d{4})(?:-(\d{2})-(\d{2}))?$`)
+
+var birthdateInputs = []string{
+	"", "1", "199", "1990", "19900", "0000", "9999",
+	"1990-01", "1990-01-0", "1990-01-02", "1990-01-020", "11990-01-02",
+	"0000-03-04", "0000-00-00", "1990-00-01", "1990-01-00", "1990-13-99", "9999-99-99",
+	"1990/01/02", "1990-01/02", "1990/01-02", "19900102", "1990--1-02",
+	"+990", "-990", "+990-01-02", "1990-+1-02", "1990-01--2",
+	" 1990", "1990 ", "1990\n", "1990-01-02\n", "\n1990", "1990\x00", "1_90", "0x10",
+	"１９９０", "١٩٩٠", "19é", "1990-01-é", "1990-01-0١", "\xff\xff\xff\xff",
+	"abcd", "199a", "1990-0a-02", "1990-01-0a",
+}
+
+// requireBirthdateAccept checks BirthdateClaim.Accept against a parser built
+// on birthdateReferenceRx.
+func requireBirthdateAccept(t *testing.T, input string) {
+	t.Helper()
+
+	var year, month, day int
+	var wantErr, wantString string
+	switch m := birthdateReferenceRx.FindStringSubmatch(input); {
+	case m == nil:
+		wantErr = `invalid pattern for birthdate`
+	case m[2] == "":
+		year, _ = strconv.Atoi(m[1])
+		wantString = input
+	default:
+		year, _ = strconv.Atoi(m[1])
+		month, _ = strconv.Atoi(m[2])
+		day, _ = strconv.Atoi(m[3])
+		wantString = input
+		if month == 0 {
+			wantErr = `failed to parse birthdate month`
+		} else if day == 0 {
+			wantErr = `failed to parse birthdate day`
+		}
+	}
+
+	// Start from a populated claim so that the reset on error is checked too.
+	var b openid.BirthdateClaim
+	require.NoError(t, b.Accept("2001-02-03"))
+	err := b.Accept(input)
+	if wantErr != "" {
+		require.EqualError(t, err, wantErr, "input %q", input)
+		require.Equal(t, openid.BirthdateClaim{}, b, "input %q", input)
+		return
+	}
+	require.NoError(t, err, "input %q", input)
+	require.Equal(t, year, b.Year(), "input %q", input)
+	require.Equal(t, month, b.Month(), "input %q", input)
+	require.Equal(t, day, b.Day(), "input %q", input)
+	require.Equal(t, wantString, b.String(), "input %q", input)
+}
+
+func FuzzBirthdateClaimAccept(f *testing.F) {
+	for _, input := range birthdateInputs {
+		f.Add(input)
+	}
+	f.Fuzz(requireBirthdateAccept)
+}
+
 func TestBirthdateClaim(t *testing.T) {
 	t.Parallel()
+	t.Run("accepted strings", func(t *testing.T) {
+		t.Parallel()
+		for _, input := range birthdateInputs {
+			requireBirthdateAccept(t, input)
+		}
+
+		// Every single-byte substitution of the two accepted shapes.
+		for _, base := range []string{"1990", "1990-01-02"} {
+			for i := range len(base) {
+				for c := range 256 {
+					buf := []byte(base)
+					buf[i] = byte(c)
+					requireBirthdateAccept(t, string(buf))
+				}
+			}
+		}
+	})
 	t.Run("regular date", func(t *testing.T) {
 		t.Parallel()
 		testcases := []struct {
