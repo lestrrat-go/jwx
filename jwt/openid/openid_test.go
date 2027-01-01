@@ -753,6 +753,28 @@ func TestBirthdateClaim(t *testing.T) {
 		var b openid.BirthdateClaim
 		require.Error(t, b.Accept(nil))
 	})
+	t.Run("nil *BirthdateClaim", func(t *testing.T) {
+		t.Parallel()
+		var b openid.BirthdateClaim
+		require.Error(t, b.Accept((*openid.BirthdateClaim)(nil)))
+
+		token := openid.New()
+		require.NoError(t, token.Set(openid.BirthdateKey, "1990-01-02"))
+		require.Error(t, token.Set(openid.BirthdateKey, (*openid.BirthdateClaim)(nil)))
+
+		got, ok := token.Birthdate()
+		require.True(t, ok, `token.Birthdate should succeed`)
+		require.Equal(t, "1990-01-02", got.String(), `the failed Set should keep the old value`)
+	})
+	t.Run("accept itself", func(t *testing.T) {
+		t.Parallel()
+		for _, input := range []string{"1990-01-02", "1990", "0000", "0000-01-02"} {
+			var b openid.BirthdateClaim
+			require.NoError(t, b.Accept(input), "input %q", input)
+			require.NoError(t, b.Accept(&b), "input %q", input)
+			require.Equal(t, input, b.String(), "input %q", input)
+		}
+	})
 }
 
 func TestKeys(t *testing.T) {
