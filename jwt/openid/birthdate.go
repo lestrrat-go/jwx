@@ -18,6 +18,10 @@ import (
 
 // BirthdateClaim holds a birthdate claim. Month and Day return 0 for a
 // year-only ("YYYY") value.
+//
+// Check both for 0 before passing them to time.Date. time.Date does not reject
+// a zero month or day: time.Date(1990, 0, 0, 0, 0, 0, 0, time.UTC) is
+// 1989-11-30.
 type BirthdateClaim struct {
 	year  *int
 	month *int
