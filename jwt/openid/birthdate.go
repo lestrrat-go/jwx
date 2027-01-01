@@ -16,6 +16,8 @@ import (
 // providing just year can result in varying month and day, so the implementers need to
 // take this factor into account to correctly process the dates.
 
+// BirthdateClaim holds a birthdate claim. Month and Day return 0 for a
+// year-only ("YYYY") value.
 type BirthdateClaim struct {
 	year  *int
 	month *int
