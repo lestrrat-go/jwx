@@ -7,7 +7,7 @@ In this document we describe how to work with JWT using `github.com/lestrrat-go/
   - [Validation](#validation)
 - [Parsing](#parsing)
   - [Parse a JWT](#parse-a-jwt)
-  - [Parse a JWT from file](#parse-a-jwt-from-file)
+  - [Parse a JWT from a filesystem](#parse-a-jwt-from-a-filesystem)
   - [Parse a JWT from a \*http.Request](#parse-a-jwt-from-a-httprequest)
 - [Programmatically Creating a JWT](#programmatically-creating-a-jwt)
   - [Using jwt.New](#using-jwtnew)
@@ -1752,4 +1752,4 @@ func Example_jwt_sign_with_custom_base64_encoder() {
 source: [examples/jwt_sign_with_custom_base64_example_test.go](https://github.com/jwx-go/examples/blob/v4/jwt_sign_with_custom_base64_example_test.go)
 <!-- END INCLUDE -->
 
-You can use these option for `jws.Sign` and `jws.Verify` as well. See the [JWS docs for an example](./02-jwt.md#using-a-custom-base64-encoder).
+You can use these option for `jws.Sign` and `jws.Verify` as well. See the [JWS docs for an example](./02-jws.md#using-a-custom-base64-encoder).
