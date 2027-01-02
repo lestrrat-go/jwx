@@ -4,9 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"io"
-	"math"
-	"regexp"
-	"strconv"
 
 	"github.com/lestrrat-go/jwx/v3/internal/json"
 )
@@ -19,6 +16,12 @@ import (
 // providing just year can result in varying month and day, so the implementers need to
 // take this factor into account to correctly process the dates.
 
+// BirthdateClaim holds a birthdate claim. Month and Day return 0 for a
+// year-only ("YYYY") value.
+//
+// Check both for 0 before passing them to time.Date. time.Date does not reject
+// a zero month or day: time.Date(1990, 0, 0, 0, 0, 0, 0, time.UTC) is
+// 1989-11-30.
 type BirthdateClaim struct {
 	year  *int
 	month *int
@@ -58,77 +61,101 @@ func (b *BirthdateClaim) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-var intSize int
-
-func init() {
-	intSize = 64
-	if math.MaxInt == math.MaxInt32 {
-		intSize = 32
+// parseBirthdate splits a "YYYY" or "YYYY-MM-DD" string into its numbers. month
+// and day are 0 for the year-only form. Only ASCII digits are accepted. It does
+// not check that the date exists.
+func parseBirthdate(s string) (int, int, int, bool) {
+	switch len(s) {
+	case 4:
+		year, ok := parseDigits(s)
+		return year, 0, 0, ok
+	case 10:
+		if s[4] != '-' || s[7] != '-' {
+			return 0, 0, 0, false
+		}
+		year, yearOK := parseDigits(s[:4])
+		month, monthOK := parseDigits(s[5:7])
+		day, dayOK := parseDigits(s[8:])
+		return year, month, day, yearOK && monthOK && dayOK
+	default:
+		return 0, 0, 0, false
 	}
 }
 
-func parseBirthdayInt(s string) int {
-	i, err := strconv.ParseInt(s, 10, intSize)
-	if err != nil {
-		return 0
+// parseDigits parses a short run of ASCII digits. The caller limits the length,
+// so the result cannot overflow.
+func parseDigits(s string) (int, bool) {
+	var n int
+	for i := range len(s) {
+		c := s[i]
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+		n = n*10 + int(c-'0')
 	}
-	return int(i)
+	return n, true
 }
-
-var birthdateRx = regexp.MustCompile(`^(\d{4})-(\d{2})-(\d{2})$`)
 
 // Accept accepts a value read from JSON, and converts it to a BirthdateClaim.
 // This method DOES NOT verify the correctness of a date.
 // Consumers should check for validity of dates such as Apr 31 et al
+//
+// A nil *BirthdateClaim is an error.
 func (b *BirthdateClaim) Accept(v any) error {
+	// v may be b itself, so read its fields before b is cleared.
+	var src BirthdateClaim
+	if claim, ok := v.(*BirthdateClaim); ok && claim != nil {
+		src = *claim
+	}
+
 	b.year = nil
 	b.month = nil
 	b.day = nil
 	switch v := v.(type) {
 	case *BirthdateClaim:
-		if ptr := v.year; ptr != nil {
+		if v == nil {
+			return fmt.Errorf(`invalid nil *BirthdateClaim for birthdate`)
+		}
+		if ptr := src.year; ptr != nil {
 			year := *ptr
 			b.year = &year
 		}
-		if ptr := v.month; ptr != nil {
+		if ptr := src.month; ptr != nil {
 			month := *ptr
 			b.month = &month
 		}
-		if ptr := v.day; ptr != nil {
+		if ptr := src.day; ptr != nil {
 			day := *ptr
 			b.day = &day
 		}
 		return nil
 	case string:
-		// yeah, regexp is slow. PR's welcome
-		indices := birthdateRx.FindStringSubmatchIndex(v)
-		if indices == nil {
+		year, month, day, ok := parseBirthdate(v)
+		if !ok {
 			return fmt.Errorf(`invalid pattern for birthdate`)
 		}
 		var tmp BirthdateClaim
 
-		// Okay, this really isn't kosher, but we're doing this for
-		// the coverage game... Because birthdateRx already checked that
-		// the string contains 3 strings with consecutive decimal values
-		// we can assume that strconv.ParseInt always succeeds.
-		// strconv.ParseInt (and strconv.ParseUint that it uses internally)
-		// only returns range errors, so we should be safe.
-		year := parseBirthdayInt(v[indices[2]:indices[3]])
-		if year < 0 {
-			return fmt.Errorf(`failed to parse birthdate year`)
-		}
-		if year > 0 {
+		// The OIDC spec also allows a year-only ("YYYY") value, which has no
+		// month or day.
+		yearOnly := len(v) == 4
+		if year > 0 || yearOnly {
 			tmp.year = &year
 		}
 		// year == 0 (i.e. "0000") means omitted per OIDC spec; leave tmp.year as nil
+		// unless the value is year-only, where the pointer records that a
+		// year was present so it round-trips as "0000".
 
-		month := parseBirthdayInt(v[indices[4]:indices[5]])
+		if yearOnly {
+			*b = tmp
+			return nil
+		}
+
 		if month <= 0 {
 			return fmt.Errorf(`failed to parse birthdate month`)
 		}
 		tmp.month = &month
 
-		day := parseBirthdayInt(v[indices[6]:indices[7]])
 		if day <= 0 {
 			return fmt.Errorf(`failed to parse birthdate day`)
 		}
@@ -142,6 +169,11 @@ func (b *BirthdateClaim) Accept(v any) error {
 }
 
 func (b BirthdateClaim) encode(dst io.Writer) {
+	if b.year != nil && b.month == nil && b.day == nil {
+		// Year-only form ("YYYY") allowed by the OIDC spec.
+		fmt.Fprintf(dst, "%04d", b.Year())
+		return
+	}
 	fmt.Fprintf(dst, "%04d-%02d-%02d", b.Year(), b.Month(), b.Day())
 }
 
